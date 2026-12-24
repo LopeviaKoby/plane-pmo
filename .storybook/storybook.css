@@ -1,0 +1,20 @@
+@import "@plane/tailwind-config/index.css";
+
+@source "../stories";
+@source "../.storybook";
+@source "../packages/blocks/dist";
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--txt-primary);
+}
+
+#storybook-root {
+  min-height: 100vh;
+}
