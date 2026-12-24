@@ -7,6 +7,7 @@ from django.urls import path
 
 from plane.app.views import (
     IntakeViewSet,
+    IntakeFormViewSet,
     IntakeIssueViewSet,
     IntakeWorkItemDescriptionVersionEndpoint,
 )
@@ -22,6 +23,31 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/intakes/<uuid:pk>/",
         IntakeViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"}),
         name="intake",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intakes/<uuid:pk>/renew-form-url/",
+        IntakeViewSet.as_view({"post": "renew_form_url"}),
+        name="intake-renew-form-url",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intakes/<uuid:pk>/renew-email/",
+        IntakeViewSet.as_view({"post": "renew_email"}),
+        name="intake-renew-email",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-forms/",
+        IntakeFormViewSet.as_view({"get": "list", "post": "create"}),
+        name="intake-form",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-forms/<uuid:pk>/",
+        IntakeFormViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"}),
+        name="intake-form-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-forms/<uuid:pk>/renew-url/",
+        IntakeFormViewSet.as_view({"post": "renew_url"}),
+        name="intake-form-renew-url",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/intake-issues/",

@@ -74,8 +74,19 @@ export const InboxIssueListItem = observer(function InboxIssueListItem(props: In
         >
           <div className="space-y-2">
             <div className="relative flex items-center justify-between gap-2">
-              <div className="flex-shrink-0 text-caption-sm-medium text-tertiary">
-                {projectIdentifier}-{issue.sequence_id}
+              <div className="flex items-center gap-2">
+                <div className="flex-shrink-0 text-caption-sm-medium text-tertiary">
+                  {projectIdentifier}-{issue.sequence_id}
+                </div>
+                {inboxIssue.source && (
+                  <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                    {inboxIssue.source === "FORMS"
+                      ? inboxIssue.form_title || "Form"
+                      : inboxIssue.source === "EMAIL"
+                        ? "Email"
+                        : "In-app"}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {inboxIssue.status !== -2 && <InboxIssueStatus inboxIssue={inboxIssue} />}

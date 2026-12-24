@@ -193,6 +193,7 @@ from .estimate.base import (
 
 from .intake.base import (
     IntakeViewSet,
+    IntakeFormViewSet,
     IntakeIssueViewSet,
     IntakeWorkItemDescriptionVersionEndpoint,
 )

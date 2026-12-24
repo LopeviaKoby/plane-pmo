@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+# Django imports
+from django.utils import timezone
+
 # Third party frameworks
 from rest_framework import serializers
 
@@ -11,22 +14,65 @@ from .issue import IssueIntakeSerializer, LabelLiteSerializer, IssueDetailSerial
 from .project import ProjectLiteSerializer
 from .state import StateLiteSerializer
 from .user import UserLiteSerializer
-from plane.db.models import Intake, IntakeIssue, Issue, StateGroup, State
+from plane.db.models import Intake, IntakeForm, IntakeIssue, Issue, StateGroup, State, User
+from plane.utils.intake_forms import validate_fields_config
 from plane.utils.timezone_converter import snooze_day_start
 
 
 class IntakeSerializer(BaseSerializer):
     project_detail = ProjectLiteSerializer(source="project", read_only=True)
     pending_issue_count = serializers.IntegerField(read_only=True)
+    intake_email = serializers.CharField(read_only=True)
+    default_assignee_details = UserLiteSerializer(source="default_assignees", many=True, read_only=True)
+    default_assignees = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(),
+        many=True,
+        required=False,
+    )
 
     class Meta:
         model = Intake
         fields = "__all__"
-        read_only_fields = ["project", "workspace"]
+        read_only_fields = ["project", "workspace", "form_anchor", "email_token"]
+
+
+class IntakeFormSerializer(BaseSerializer):
+    class Meta:
+        model = IntakeForm
+        fields = [
+            "id",
+            "intake",
+            "project",
+            "workspace",
+            "title",
+            "description",
+            "anchor",
+            "is_enabled",
+            "include_description",
+            "default_priority",
+            "fields_config",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "intake", "project", "workspace", "anchor", "created_at", "updated_at"]
+
+    def validate_fields_config(self, value):
+        is_valid, error = validate_fields_config(value)
+        if not is_valid:
+            raise serializers.ValidationError(error)
+        return value
+
+    def validate_default_priority(self, value):
+        if value in (None, ""):
+            return None
+        if value not in ("low", "medium", "high", "urgent", "none"):
+            raise serializers.ValidationError("Invalid priority.")
+        return value
 
 
 class IntakeIssueSerializer(BaseSerializer):
     issue = IssueIntakeSerializer(read_only=True)
+    form_title = serializers.CharField(source="form.title", read_only=True, default=None)
 
     class Meta:
         model = IntakeIssue
@@ -36,10 +82,26 @@ class IntakeIssueSerializer(BaseSerializer):
             "duplicate_to",
             "snoozed_till",
             "source",
+            "source_name",
+            "source_email",
+            "tracking_token",
+            "form",
+            "form_title",
+            "custom_fields_data",
+            "decided_at",
             "issue",
             "created_by",
         ]
-        read_only_fields = ["project", "workspace"]
+        read_only_fields = [
+            "project",
+            "workspace",
+            "source_name",
+            "source_email",
+            "tracking_token",
+            "form",
+            "custom_fields_data",
+            "decided_at",
+        ]
 
     def validate_duplicate_to(self, value):
         # A duplicate can only be a work item of the intake's own project
@@ -79,6 +141,13 @@ class IntakeIssueSerializer(BaseSerializer):
         return attrs
 
     def update(self, instance, validated_data):
+        previous_status = instance.status
+        new_status = validated_data.get("status", previous_status)
+        if new_status != previous_status and new_status in (-1, 1, 2):
+            validated_data["decided_at"] = timezone.now()
+        elif new_status != previous_status and new_status in (-2, 0):
+            validated_data["decided_at"] = None
+
         # Update the intake issue
         instance = super().update(instance, validated_data)
 
@@ -106,6 +175,8 @@ class IntakeIssueSerializer(BaseSerializer):
 class IntakeIssueDetailSerializer(BaseSerializer):
     issue = IssueDetailSerializer(read_only=True)
     duplicate_issue_detail = IssueIntakeSerializer(read_only=True, source="duplicate_to")
+    form_title = serializers.CharField(source="form.title", read_only=True, default=None)
+    form_fields_config = serializers.JSONField(source="form.fields_config", read_only=True, default=list)
 
     class Meta:
         model = IntakeIssue
@@ -116,6 +187,14 @@ class IntakeIssueDetailSerializer(BaseSerializer):
             "snoozed_till",
             "duplicate_issue_detail",
             "source",
+            "source_name",
+            "source_email",
+            "tracking_token",
+            "form",
+            "form_title",
+            "form_fields_config",
+            "custom_fields_data",
+            "decided_at",
             "issue",
         ]
         read_only_fields = ["project", "workspace"]
@@ -133,7 +212,7 @@ class IntakeIssueDetailSerializer(BaseSerializer):
 class IntakeIssueLiteSerializer(BaseSerializer):
     class Meta:
         model = IntakeIssue
-        fields = ["id", "status", "duplicate_to", "snoozed_till", "source"]
+        fields = ["id", "status", "duplicate_to", "snoozed_till", "source", "source_name", "source_email"]
         read_only_fields = fields
 
 

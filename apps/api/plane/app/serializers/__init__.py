@@ -114,6 +114,7 @@ from .estimate import (
 
 from .intake import (
     IntakeSerializer,
+    IntakeFormSerializer,
     IntakeIssueSerializer,
     IssueStateIntakeSerializer,
     IntakeIssueLiteSerializer,

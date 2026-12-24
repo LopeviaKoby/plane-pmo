@@ -19,6 +19,7 @@ import { useProject } from "@/hooks/store/use-project";
 // plane web imports
 import { UpgradeBadge } from "@/components/workspace/upgrade-badge";
 // local imports
+import { ProjectIntakeSettingsPanel } from "@/components/projects/settings/intake/settings-panel";
 import { ProjectFeatureToggle } from "./helper";
 
 type Props = {
@@ -113,32 +114,36 @@ export const ProjectFeaturesList = observer(function ProjectFeaturesList(props: 
         variant="h5"
       />
       {Object.entries(PROJECT_FEATURES_LIST).map(([featureItemKey, featureItem]) => (
-        <SettingsBoxedControlItem
-          key={featureItemKey}
-          title={
-            <span>
-              {t("common.actions.enable")} <span className="lowercase">{t(featureItem.key)}</span>
-            </span>
-          }
-          titleAccessory={
-            featureItem.isPro ? (
-              <Tooltip label="Pro feature">
-                <UpgradeBadge className="rounded-sm" />
-              </Tooltip>
-            ) : undefined
-          }
-          description={t(`${featureItem.key}_description`)}
-          control={
-            <ProjectFeatureToggle
-              workspaceSlug={workspaceSlug}
-              projectId={projectId}
-              featureItem={featureItem}
-              value={Boolean(currentProjectDetails?.[featureItem.property as keyof IProject])}
-              handleSubmit={handleSubmit}
-              disabled={!isAdmin}
-            />
-          }
-        />
+        <div key={featureItemKey} className="flex flex-col">
+          <SettingsBoxedControlItem
+            title={
+              <span>
+                {t("common.actions.enable")} <span className="lowercase">{t(featureItem.key)}</span>
+              </span>
+            }
+            titleAccessory={
+              featureItem.isPro ? (
+                <Tooltip label="Pro feature">
+                  <UpgradeBadge className="rounded-sm" />
+                </Tooltip>
+              ) : undefined
+            }
+            description={t(`${featureItem.key}_description`)}
+            control={
+              <ProjectFeatureToggle
+                workspaceSlug={workspaceSlug}
+                projectId={projectId}
+                featureItem={featureItem}
+                value={Boolean(currentProjectDetails?.[featureItem.property as keyof IProject])}
+                handleSubmit={handleSubmit}
+                disabled={!isAdmin}
+              />
+            }
+          />
+          {featureItemKey === "inbox" && Boolean(currentProjectDetails?.inbox_view) && (
+            <ProjectIntakeSettingsPanel workspaceSlug={workspaceSlug} projectId={projectId} isAdmin={isAdmin} />
+          )}
+        </div>
       ))}
     </section>
   );

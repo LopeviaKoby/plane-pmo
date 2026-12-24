@@ -10,6 +10,7 @@ import { observer } from "mobx-react";
 // plane imports
 import type { EditorRefApi } from "@plane/editor";
 import { setToast } from "@plane/blocks/toast";
+import { SITES_URL } from "@plane/constants";
 import type { TIssue, TNameDescriptionLoader } from "@plane/types";
 import { EFileAssetType, EInboxIssueSource, EInboxIssueStatus } from "@plane/types";
 // components
@@ -123,9 +124,66 @@ export const InboxIssueMainContent = observer(function InboxIssueMainContent(pro
 
   if (!issue?.project_id || !issue?.id) return <></>;
 
+  const customFieldEntries = Object.entries(inboxIssue.custom_fields_data ?? {});
+  const fieldLabelMap = new Map(
+    (inboxIssue.form_fields_config ?? []).map((f) => [f.key, f.label])
+  );
+  const trackingUrl =
+    inboxIssue.tracking_token && typeof window !== "undefined"
+      ? `${(SITES_URL || window.location.origin).replace(/\/$/, "")}/intake/track/${inboxIssue.tracking_token}`
+      : "";
+
   return (
     <>
       <div className="space-y-4 pb-4">
+        {inboxIssue.source && inboxIssue.source !== EInboxIssueSource.IN_APP && (
+          <div className="rounded-md border border-subtle bg-surface-2/40 p-3 text-body-xs-regular">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-accent-subtle px-2 py-0.5 text-caption-sm-medium text-accent-primary">
+                  {inboxIssue.source === EInboxIssueSource.FORMS
+                    ? inboxIssue.form_title || "Formulario público"
+                    : "Correo electrónico"}
+                </span>
+                {inboxIssue.source_name && (
+                  <span className="font-medium text-primary">{inboxIssue.source_name}</span>
+                )}
+                {inboxIssue.source_email && (
+                  <span className="text-tertiary">&lt;{inboxIssue.source_email}&gt;</span>
+                )}
+              </div>
+              {trackingUrl && (
+                <a
+                  href={trackingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-caption-sm-medium text-accent-primary hover:underline"
+                >
+                  {/* i18n-ignore: internal Spanish UI copy */}
+                  Ver seguimiento público
+                </a>
+              )}
+            </div>
+            {customFieldEntries.length > 0 && (
+              <div className="mt-2.5 grid grid-cols-1 gap-2 border-t border-subtle pt-2.5 sm:grid-cols-2">
+                {customFieldEntries.map(([key, value]) => (
+                  <div key={key} className="flex flex-col">
+                    <span className="text-caption-sm-medium text-tertiary">{fieldLabelMap.get(key) || key}</span>
+                    <span className="text-body-xs-regular text-primary">
+                      {Array.isArray(value)
+                        ? value.join(", ")
+                        : typeof value === "boolean"
+                          ? value
+                            ? "Sí"
+                            : "No"
+                          : String(value)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <IssueTitleInput
           workspaceSlug={workspaceSlug}
           projectId={issue.project_id}

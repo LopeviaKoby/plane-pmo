@@ -1,0 +1,190 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+# Python imports
+import html
+import logging
+
+# Third party imports
+from celery import shared_task
+
+# Django imports
+from django.conf import settings
+from django.core.mail import EmailMultiAlternatives, get_connection
+
+# Module imports
+from plane.db.models import IntakeIssue, IssueComment
+from plane.license.utils.instance_value import get_email_configuration
+from plane.utils.email import generate_plain_text_from_html
+from plane.utils.exception_logger import log_exception
+
+logger = logging.getLogger("plane.worker")
+
+STATUS_DISPLAY_LABELS = {
+    -2: "En revisión (Triage)",
+    -1: "No procedente (Rechazada)",
+    0: "Pospuesta",
+    1: "Aceptada",
+    2: "Marcada como duplicada",
+}
+
+
+def build_tracking_url(tracking_token):
+    if not tracking_token:
+        return None
+    space_url = (getattr(settings, "SPACE_BASE_URL", None) or getattr(settings, "WEB_URL", "") or "").rstrip("/")
+    space_path = (getattr(settings, "SPACE_BASE_PATH", "") or "").strip("/")
+    prefix = f"{space_url}/{space_path}" if space_path else space_url
+    return f"{prefix}/intake/track/{tracking_token}"
+
+
+def _send_email_via_instance_smtp(to_email, subject, html_content):
+    (
+        EMAIL_HOST,
+        EMAIL_HOST_USER,
+        EMAIL_HOST_PASSWORD,
+        EMAIL_PORT,
+        EMAIL_USE_TLS,
+        EMAIL_USE_SSL,
+        EMAIL_FROM,
+    ) = get_email_configuration()
+
+    if not EMAIL_HOST or not EMAIL_FROM:
+        logger.warning("SMTP is not configured; skipping intake email to %s", to_email)
+        return False
+
+    text_content = generate_plain_text_from_html(html_content)
+    connection = get_connection(
+        host=EMAIL_HOST,
+        port=int(EMAIL_PORT),
+        username=EMAIL_HOST_USER,
+        password=EMAIL_HOST_PASSWORD,
+        use_tls=EMAIL_USE_TLS == "1",
+        use_ssl=EMAIL_USE_SSL == "1",
+    )
+    msg = EmailMultiAlternatives(
+        subject=subject,
+        body=text_content,
+        from_email=EMAIL_FROM,
+        to=[to_email],
+        connection=connection,
+    )
+    msg.attach_alternative(html_content, "text/html")
+    msg.send()
+    return True
+
+
+@shared_task
+def send_intake_confirmation_email_task(intake_issue_id):
+    try:
+        intake_issue = (
+            IntakeIssue.objects.select_related("issue", "project", "form").filter(pk=intake_issue_id).first()
+        )
+        if not intake_issue or not intake_issue.source_email:
+            return
+
+        issue = intake_issue.issue
+        project = intake_issue.project
+        seq_code = f"{project.identifier}-{issue.sequence_id}"
+        tracking_url = build_tracking_url(intake_issue.tracking_token)
+        requester = html.escape(intake_issue.source_name or "Hola")
+        safe_title = html.escape(issue.name)
+        safe_project = html.escape(project.name)
+
+        link_html = (
+            f'<p><a href="{html.escape(tracking_url)}" '
+            'style="display:inline-block;padding:10px 16px;background:#3f76ff;color:#ffffff;'
+            'text-decoration:none;border-radius:6px;">Ver estado de mi solicitud</a></p>'
+            f'<p style="font-size:12px;color:#666;">Enlace directo: {html.escape(tracking_url)}</p>'
+            if tracking_url
+            else ""
+        )
+
+        subject = f"[{seq_code}] Recibimos tu solicitud en {project.name}"
+        html_content = (
+            f"<p>{requester},</p>"
+            f"<p>Hemos recibido tu solicitud <strong>{safe_title}</strong> ({seq_code}) "
+            f"en el proyecto <strong>{safe_project}</strong>.</p>"
+            "<p>Nuestro equipo la revisará en la bandeja de Intake y te notificaremos cada cambio de estado "
+            "o respuesta pública.</p>"
+            f"{link_html}"
+        )
+        _send_email_via_instance_smtp(intake_issue.source_email, subject, html_content)
+    except Exception as e:
+        log_exception(e)
+
+
+@shared_task
+def send_intake_status_email_task(intake_issue_id, new_status):
+    try:
+        intake_issue = (
+            IntakeIssue.objects.select_related("issue", "issue__state", "project").filter(pk=intake_issue_id).first()
+        )
+        if not intake_issue or not intake_issue.source_email:
+            return
+
+        issue = intake_issue.issue
+        project = intake_issue.project
+        seq_code = f"{project.identifier}-{issue.sequence_id}"
+        tracking_url = build_tracking_url(intake_issue.tracking_token)
+        status_label = STATUS_DISPLAY_LABELS.get(new_status, "Actualizada")
+        if new_status == 1 and issue.state:
+            status_label = f"Aceptada ({issue.state.name})"
+
+        requester = html.escape(intake_issue.source_name or "Hola")
+        safe_title = html.escape(issue.name)
+        safe_status = html.escape(status_label)
+
+        link_html = (
+            f'<p><a href="{html.escape(tracking_url)}">Ver seguimiento de la solicitud</a></p>'
+            if tracking_url
+            else ""
+        )
+        subject = f"[{seq_code}] Actualización de estado: {status_label}"
+        html_content = (
+            f"<p>{requester},</p>"
+            f"<p>Tu solicitud <strong>{safe_title}</strong> ({seq_code}) cambió de estado a: "
+            f"<strong>{safe_status}</strong>.</p>"
+            f"{link_html}"
+        )
+        _send_email_via_instance_smtp(intake_issue.source_email, subject, html_content)
+    except Exception as e:
+        log_exception(e)
+
+
+@shared_task
+def send_intake_comment_email_task(intake_issue_id, comment_id):
+    try:
+        intake_issue = (
+            IntakeIssue.objects.select_related("issue", "project").filter(pk=intake_issue_id).first()
+        )
+        comment = IssueComment.objects.select_related("actor").filter(pk=comment_id, access="EXTERNAL").first()
+        if not intake_issue or not intake_issue.source_email or not comment:
+            return
+
+        issue = intake_issue.issue
+        project = intake_issue.project
+        seq_code = f"{project.identifier}-{issue.sequence_id}"
+        tracking_url = build_tracking_url(intake_issue.tracking_token)
+        requester = html.escape(intake_issue.source_name or "Hola")
+        author = html.escape(
+            (comment.actor.display_name or comment.actor.first_name or "Equipo") if comment.actor else "Equipo"
+        )
+        safe_title = html.escape(issue.name)
+
+        link_html = (
+            f'<p><a href="{html.escape(tracking_url)}">Ver seguimiento completo</a></p>' if tracking_url else ""
+        )
+        subject = f"[{seq_code}] Nueva respuesta sobre tu solicitud"
+        html_content = (
+            f"<p>{requester},</p>"
+            f"<p><strong>{author}</strong> agregó un comentario público en tu solicitud "
+            f"<strong>{safe_title}</strong> ({seq_code}):</p>"
+            f'<blockquote style="border-left:3px solid #ddd;padding-left:12px;color:#333;">'
+            f"{comment.comment_html}</blockquote>"
+            f"{link_html}"
+        )
+        _send_email_via_instance_smtp(intake_issue.source_email, subject, html_content)
+    except Exception as e:
+        log_exception(e)

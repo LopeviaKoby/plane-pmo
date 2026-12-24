@@ -7,6 +7,10 @@ from django.urls import path
 
 from plane.space.views import (
     IntakeIssuePublicViewSet,
+    PublicIntakeFormView,
+    PublicIntakeFormSubmitView,
+    PublicIntakeTrackView,
+    BrevoIntakeEmailWebhookView,
     WorkspaceProjectDeployBoardEndpoint,
 )
 
@@ -26,6 +30,26 @@ urlpatterns = [
         "anchor/<str:anchor>/intakes/<uuid:intake_id>/intake-issues/<uuid:pk>/",
         IntakeIssuePublicViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"}),
         name="intake-issue",
+    ),
+    path(
+        "intake-forms/<str:anchor>/",
+        PublicIntakeFormView.as_view(),
+        name="public-intake-form-detail",
+    ),
+    path(
+        "intake-forms/<str:anchor>/submit/",
+        PublicIntakeFormSubmitView.as_view(),
+        name="public-intake-form-submit",
+    ),
+    path(
+        "intake-track/<str:tracking_token>/",
+        PublicIntakeTrackView.as_view(),
+        name="public-intake-track",
+    ),
+    path(
+        "intake-email/webhook/",
+        BrevoIntakeEmailWebhookView.as_view(),
+        name="public-intake-email-webhook",
     ),
     path(
         "workspaces/<str:slug>/project-boards/",

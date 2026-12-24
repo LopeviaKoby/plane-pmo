@@ -12,6 +12,7 @@ import type {
   EInboxIssueSource,
   TIssue,
   TInboxDuplicateIssueDetails,
+  TIntakeFormFieldConfig,
 } from "@plane/types";
 import { EInboxIssueStatus } from "@plane/types";
 import { renderFormattedPayloadDate } from "@plane/utils";
@@ -29,6 +30,12 @@ export interface IInboxIssueStore {
   issue: Partial<TIssue>;
   snoozed_till: Date | undefined;
   source: EInboxIssueSource | undefined;
+  source_name: string | undefined;
+  source_email: string | undefined;
+  tracking_token: string | undefined;
+  form_title: string | undefined;
+  form_fields_config: TIntakeFormFieldConfig[] | undefined;
+  custom_fields_data: Record<string, unknown> | undefined;
   duplicate_to: string | undefined;
   created_by: string | undefined;
   duplicate_issue_detail: TInboxDuplicateIssueDetails | undefined;
@@ -49,6 +56,12 @@ export class InboxIssueStore implements IInboxIssueStore {
   issue: Partial<TIssue> = {};
   snoozed_till: Date | undefined;
   source: EInboxIssueSource | undefined;
+  source_name: string | undefined;
+  source_email: string | undefined;
+  tracking_token: string | undefined;
+  form_title: string | undefined;
+  form_fields_config: TIntakeFormFieldConfig[] | undefined;
+  custom_fields_data: Record<string, unknown> | undefined;
   duplicate_to: string | undefined;
   created_by: string | undefined;
   duplicate_issue_detail: TInboxDuplicateIssueDetails | undefined = undefined;
@@ -71,6 +84,12 @@ export class InboxIssueStore implements IInboxIssueStore {
     this.duplicate_to = data?.duplicate_to || undefined;
     this.created_by = data?.created_by || undefined;
     this.source = data?.source || undefined;
+    this.source_name = data?.source_name || undefined;
+    this.source_email = data?.source_email || undefined;
+    this.tracking_token = data?.tracking_token || undefined;
+    this.form_title = data?.form_title || undefined;
+    this.form_fields_config = data?.form_fields_config || undefined;
+    this.custom_fields_data = data?.custom_fields_data || undefined;
     this.duplicate_issue_detail = data?.duplicate_issue_detail || undefined;
     this.workspaceSlug = workspaceSlug;
     this.projectId = projectId;

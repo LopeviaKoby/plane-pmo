@@ -37,9 +37,74 @@ export type TInboxIssue = {
   snoozed_till: Date | null;
   duplicate_to: string | undefined;
   source: EInboxIssueSource | undefined;
+  source_name?: string | null;
+  source_email?: string | null;
+  tracking_token?: string | null;
+  form?: string | null;
+  form_title?: string | null;
+  form_fields_config?: TIntakeFormFieldConfig[];
+  custom_fields_data?: Record<string, unknown>;
+  decided_at?: string | null;
   issue: TIssue;
   created_by: string;
   duplicate_issue_detail: TInboxDuplicateIssueDetails | undefined;
+};
+
+export type TIntakeFormFieldType =
+  | "text"
+  | "textarea"
+  | "number"
+  | "select"
+  | "multiselect"
+  | "checkbox"
+  | "date"
+  | "slider";
+
+export type TIntakeFormFieldConfig = {
+  key: string;
+  label: string;
+  type: TIntakeFormFieldType;
+  required: boolean;
+  options?: string[];
+};
+
+export type TIntakeForm = {
+  id: string;
+  intake: string;
+  project: string;
+  workspace: string;
+  title: string;
+  description: string;
+  anchor: string;
+  is_enabled: boolean;
+  include_description: boolean;
+  default_priority: TIssuePriorities | null;
+  fields_config: TIntakeFormFieldConfig[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type TIntakeSettings = {
+  id: string;
+  name: string;
+  description: string;
+  is_default: boolean;
+  is_in_app_enabled: boolean;
+  is_forms_enabled: boolean;
+  is_email_enabled: boolean;
+  form_anchor: string | null;
+  email_token: string | null;
+  intake_email: string | null;
+  default_assignees: string[];
+  default_assignee_details?: Array<{
+    id: string;
+    display_name: string;
+    first_name: string;
+    last_name: string;
+    avatar_url?: string;
+    email?: string;
+  }>;
+  pending_issue_count?: number;
 };
 
 // filters
@@ -56,6 +121,7 @@ export type TInboxIssueFilter = {
   status: TInboxIssueStatus[] | undefined;
   priority: TIssuePriorities[] | undefined;
   labels: string[] | undefined;
+  source?: EInboxIssueSource[] | undefined;
 };
 
 // sorting filters

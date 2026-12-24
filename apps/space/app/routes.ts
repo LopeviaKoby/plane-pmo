@@ -9,6 +9,8 @@ import { index, layout, route } from "@react-router/dev/routes";
 
 export default [
   index("./page.tsx"),
+  route("intake/:anchor", "./intake/[anchor]/page.tsx"),
+  route("intake/track/:token", "./intake/track/[token]/page.tsx"),
   route(":workspaceSlug/:projectId", "./[workspaceSlug]/[projectId]/page.tsx"),
   layout("./issues/[anchor]/layout.tsx", [route("issues/:anchor", "./issues/[anchor]/page.tsx")]),
   // Catch-all route for 404 handling

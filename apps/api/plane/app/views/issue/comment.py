@@ -141,6 +141,19 @@ class IssueCommentViewSet(BaseViewSet):
                 slug=slug,
                 origin=base_host(request=request, is_app=True),
             )
+            # Notify external Intake requester when a public (EXTERNAL) comment is posted
+            if serializer.data.get("access") == "EXTERNAL":
+                from plane.bgtasks.intake_email_tasks import send_intake_comment_email_task
+                from plane.db.models import IntakeIssue
+
+                intake_issue = (
+                    IntakeIssue.objects.filter(issue_id=issue_id, project_id=project_id)
+                    .exclude(source_email__isnull=True)
+                    .exclude(source_email="")
+                    .first()
+                )
+                if intake_issue:
+                    send_intake_comment_email_task.delay(str(intake_issue.id), str(serializer.data["id"]))
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

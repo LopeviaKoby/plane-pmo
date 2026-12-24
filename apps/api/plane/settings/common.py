@@ -165,6 +165,11 @@ elif _num_proxies_raw:
 # API key throttle rate (DRF SimpleRateThrottle format, e.g. "60/minute")
 API_KEY_RATE_LIMIT = os.environ.get("API_KEY_RATE_LIMIT", "60/minute")
 
+# Intake external channels (Forms & Brevo Inbound Email)
+INTAKE_EMAIL_DOMAIN = os.environ.get("INTAKE_EMAIL_DOMAIN", "")
+INTAKE_EMAIL_WEBHOOK_SECRET = os.environ.get("INTAKE_EMAIL_WEBHOOK_SECRET", "")
+INTAKE_PUBLIC_RATE_LIMIT = os.environ.get("INTAKE_PUBLIC_RATE_LIMIT", "10/minute")
+
 # Django Auth Backend
 AUTHENTICATION_BACKENDS = ("django.contrib.auth.backends.ModelBackend",)  # default
 

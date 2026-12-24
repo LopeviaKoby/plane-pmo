@@ -23,6 +23,7 @@ from ..base import BaseViewSet
 from plane.app.permissions import allow_permission, ROLE
 from plane.db.models import (
     Intake,
+    IntakeForm,
     IntakeIssue,
     Issue,
     State,
@@ -39,14 +40,17 @@ from plane.app.serializers import (
     IssueCreateSerializer,
     IssueDetailSerializer,
     IntakeSerializer,
+    IntakeFormSerializer,
     IntakeIssueSerializer,
     IntakeIssueDetailSerializer,
     IssueDescriptionVersionDetailSerializer,
 )
 from plane.utils.issue_filters import issue_filters
+from plane.utils.intake_forms import apply_intake_default_assignees
 from plane.utils.order_queryset import INTAKE_ISSUE_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.bgtasks.issue_description_version_task import issue_description_version_task
+from plane.bgtasks.intake_email_tasks import send_intake_status_email_task
 from plane.app.views.base import BaseAPIView
 from plane.utils.timezone_converter import user_timezone_converter
 from plane.utils.global_paginator import paginate
@@ -74,6 +78,44 @@ class IntakeViewSet(BaseViewSet):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def list(self, request, slug, project_id):
         intake = self.get_queryset().first()
+        if intake and intake.is_forms_enabled and not intake.form_anchor:
+            intake.ensure_form_anchor()
+        if intake and intake.is_email_enabled and not intake.email_token:
+            intake.ensure_email_token()
+        return Response(IntakeSerializer(intake).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN])
+    def partial_update(self, request, slug, project_id, pk):
+        intake = Intake.objects.filter(workspace__slug=slug, project_id=project_id, pk=pk).first()
+        if not intake:
+            return Response({"error": "Intake not found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = IntakeSerializer(intake, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        intake = serializer.save()
+        if intake.is_forms_enabled and not intake.form_anchor:
+            intake.ensure_form_anchor()
+        if intake.is_email_enabled and not intake.email_token:
+            intake.ensure_email_token()
+        intake = self.get_queryset().get(pk=intake.pk)
+        return Response(IntakeSerializer(intake).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN])
+    def renew_form_url(self, request, slug, project_id, pk):
+        intake = Intake.objects.filter(workspace__slug=slug, project_id=project_id, pk=pk).first()
+        if not intake:
+            return Response({"error": "Intake not found"}, status=status.HTTP_404_NOT_FOUND)
+        intake.renew_form_anchor()
+        intake = self.get_queryset().get(pk=intake.pk)
+        return Response(IntakeSerializer(intake).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN])
+    def renew_email(self, request, slug, project_id, pk):
+        intake = Intake.objects.filter(workspace__slug=slug, project_id=project_id, pk=pk).first()
+        if not intake:
+            return Response({"error": "Intake not found"}, status=status.HTTP_404_NOT_FOUND)
+        intake.renew_email_token()
+        intake = self.get_queryset().get(pk=intake.pk)
         return Response(IntakeSerializer(intake).data, status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
@@ -90,6 +132,76 @@ class IntakeViewSet(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         intake.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class IntakeFormViewSet(BaseViewSet):
+    serializer_class = IntakeFormSerializer
+    model = IntakeForm
+
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .filter(
+                workspace__slug=self.kwargs.get("slug"),
+                project_id=self.kwargs.get("project_id"),
+            )
+            .select_related("intake", "project", "workspace")
+        )
+
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def list(self, request, slug, project_id):
+        forms = self.get_queryset().order_by("-created_at")
+        return Response(IntakeFormSerializer(forms, many=True).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def retrieve(self, request, slug, project_id, pk):
+        form = self.get_queryset().filter(pk=pk).first()
+        if not form:
+            return Response({"error": "Intake form not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(IntakeFormSerializer(form).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN])
+    def create(self, request, slug, project_id):
+        intake = Intake.objects.filter(workspace__slug=slug, project_id=project_id).first()
+        if not intake:
+            return Response({"error": "Intake not found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = IntakeFormSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        form = serializer.save(
+            intake=intake,
+            project_id=project_id,
+            workspace_id=intake.workspace_id,
+        )
+        return Response(IntakeFormSerializer(form).data, status=status.HTTP_201_CREATED)
+
+    @allow_permission([ROLE.ADMIN])
+    def partial_update(self, request, slug, project_id, pk):
+        form = self.get_queryset().filter(pk=pk).first()
+        if not form:
+            return Response({"error": "Intake form not found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = IntakeFormSerializer(form, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        form = serializer.save()
+        return Response(IntakeFormSerializer(form).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN])
+    def renew_url(self, request, slug, project_id, pk):
+        form = self.get_queryset().filter(pk=pk).first()
+        if not form:
+            return Response({"error": "Intake form not found"}, status=status.HTTP_404_NOT_FOUND)
+        form.renew_anchor()
+        return Response(IntakeFormSerializer(form).data, status=status.HTTP_200_OK)
+
+    @allow_permission([ROLE.ADMIN])
+    def destroy(self, request, slug, project_id, pk):
+        form = self.get_queryset().filter(pk=pk).first()
+        if not form:
+            return Response({"error": "Intake form not found"}, status=status.HTTP_404_NOT_FOUND)
+        form.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -185,7 +297,7 @@ class IntakeIssueViewSet(BaseViewSet):
         filters = issue_filters(request.GET, "GET", "issue__")
         intake_issue = (
             IntakeIssue.objects.filter(intake_id=intake.id, project_id=project_id, **filters)
-            .select_related("issue")
+            .select_related("issue", "form")
             .prefetch_related("issue__labels")
             .annotate(
                 label_ids=Coalesce(
@@ -208,6 +320,11 @@ class IntakeIssueViewSet(BaseViewSet):
         intake_status = [item for item in request.GET.get("status", "-2").split(",") if item != "null"]
         if intake_status:
             intake_issue = intake_issue.filter(status__in=intake_status)
+
+        # Intake channel/source filter (e.g. ?source=FORMS,EMAIL)
+        intake_source = [item.strip() for item in request.GET.get("source", "").split(",") if item.strip()]
+        if intake_source:
+            intake_issue = intake_issue.filter(source__in=intake_source)
 
         if (
             ProjectMember.objects.filter(
@@ -268,13 +385,21 @@ class IntakeIssueViewSet(BaseViewSet):
             },
         )
         if serializer.is_valid():
-            serializer.save()
-            intake_id = Intake.objects.filter(workspace__slug=slug, project_id=project_id).first()
+            intake = Intake.objects.filter(workspace__slug=slug, project_id=project_id).first()
+            if not intake:
+                return Response({"error": "Intake not found"}, status=status.HTTP_404_NOT_FOUND)
+            if not intake.is_in_app_enabled:
+                return Response(
+                    {"error": "In-app intake is disabled for this project"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            issue = serializer.save()
+            apply_intake_default_assignees(intake, issue)
             # create an intake issue
             intake_issue = IntakeIssue.objects.create(
-                intake_id=intake_id.id,
+                intake_id=intake.id,
                 project_id=project_id,
-                issue_id=serializer.data["id"],
+                issue_id=issue.id,
                 source=SourceType.IN_APP,
             )
             # Create an Issue Activity
@@ -322,8 +447,8 @@ class IntakeIssueViewSet(BaseViewSet):
                     ),
                 )
                 .get(
-                    intake_id=intake_id.id,
-                    issue_id=serializer.data["id"],
+                    intake_id=intake.id,
+                    issue_id=issue.id,
                     project_id=project_id,
                 )
             )
@@ -465,7 +590,10 @@ class IntakeIssueViewSet(BaseViewSet):
                     )
 
         if intake_serializer:
-            intake_serializer.save()
+            previous_status = intake_issue.status
+            intake_issue = intake_serializer.save()
+            if intake_issue.status != previous_status and intake_issue.source_email:
+                send_intake_status_email_task.delay(str(intake_issue.id), intake_issue.status)
             # create a activity for status change
             issue_activity.delay(
                 type="intake.activity.created",

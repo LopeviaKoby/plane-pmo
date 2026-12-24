@@ -19,6 +19,12 @@ from .issue import (
 )
 
 from .intake import IntakeIssuePublicViewSet
+from .intake_public import (
+    PublicIntakeFormView,
+    PublicIntakeFormSubmitView,
+    PublicIntakeTrackView,
+    BrevoIntakeEmailWebhookView,
+)
 
 from .cycle import ProjectCyclesEndpoint
 
