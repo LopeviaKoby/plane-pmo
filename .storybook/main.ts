@@ -18,6 +18,23 @@ const config: StorybookConfig = {
   async viteFinal(config) {
     config.resolve = config.resolve ?? {};
     config.resolve.dedupe = ["react", "react-dom", "@base-ui/react"];
+    // use-sync-external-store 1.6 ships only CommonJS for its shim entrypoints;
+    // Base UI imports them from ESM. Pre-bundle the CJS shims so Vite exposes
+    // their named exports instead of serving raw CommonJS to the iframe.
+    config.optimizeDeps = {
+      ...(config.optimizeDeps ?? {}),
+      include: [
+        ...(config.optimizeDeps?.include ?? []),
+        "@base-ui/react/collapsible",
+        "@base-ui/react/combobox",
+        "@base-ui/react/field",
+        "@base-ui/react/menu",
+        "@base-ui/react/popover",
+        "@base-ui/react/tabs",
+        "use-sync-external-store/shim",
+        "use-sync-external-store/shim/with-selector",
+      ],
+    };
     config.resolve.alias = {
       ...(config.resolve.alias ?? {}),
       "@": path.resolve(rootDir, "apps/web"),

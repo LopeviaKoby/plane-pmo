@@ -23,12 +23,14 @@
     "build-storybook": "storybook build"
   },
   "devDependencies": {
+    "@base-ui/react": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@fontsource/ibm-plex-mono": "catalog:",
     "@fontsource/material-symbols-rounded": "catalog:",
     "@makeplane/propel": "catalog:",
     "@plane/blocks": "workspace:*",
     "@plane/constants": "workspace:*",
+    "@plane/editor": "workspace:*",
     "@plane/i18n": "workspace:*",
     "@plane/tailwind-config": "workspace:*",
     "@plane/types": "workspace:*",
@@ -51,6 +53,7 @@
     "tailwindcss": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
+    "use-sync-external-store": "1.6.0",
     "vite": "catalog:"
   },
   "lint-staged": {

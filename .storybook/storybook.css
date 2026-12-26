@@ -1,8 +1,10 @@
 @import "@plane/tailwind-config/index.css";
+@import "@plane/editor/styles.css";
 
 @source "../stories";
 @source "../.storybook";
 @source "../packages/blocks/dist";
+@source "../packages/editor/dist";
 
 html,
 body {
