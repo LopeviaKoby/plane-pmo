@@ -3,6 +3,14 @@ import type { ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AddOutline, HomeOutline, InboxOutline, ProjectsOutline, SearchOutline } from "@makeplane/propel/icons";
 import { Button } from "@makeplane/propel/components/button";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@makeplane/propel/components/breadcrumb";
 import { BreadcrumbItemLoader, Breadcrumbs, BreadcrumbNavigationSelect } from "@plane/blocks/breadcrumb";
 import { Card } from "@plane/blocks/card";
 import { ContentWrapper, EHeaderVariant, ERowVariant, Header, Row } from "@plane/blocks/layout";
@@ -51,7 +59,7 @@ export const Encabezados: Story = {
                 <span className="text-body-sm-semibold text-primary">Resumen del proyecto</span>
               </Header.LeftItem>
               <Header.RightItem>
-                <Button label="Nuevo" variant="primary" size="sm" icon={<AddOutline className="size-3.5" />} />
+                <Button stretch="auto" label="Nuevo" variant="primary" size="sm" icon={<AddOutline className="size-3.5" />} />
               </Header.RightItem>
             </Header>
             <div className="p-4 text-body-xs-regular text-secondary">Contenido de la página debajo del encabezado.</div>
@@ -186,6 +194,28 @@ export const MigasYPestanas: Story = {
             <Breadcrumbs.Item component={<BreadcrumbItemLoader />} />
             <Breadcrumbs.Item component={<BreadcrumbItemLoader />} isLast />
           </Breadcrumbs>
+        </Surface>
+      </Section>
+      <Section
+        title="Breadcrumb (Propel) · composición directa"
+        description="Lista ordenada con enlaces, separador y página actual sobre los primitives de Propel."
+      >
+        <Surface>
+          <Breadcrumb aria-label="Ruta del proyecto">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink label="Inicio" href="#inicio" icon={<HomeOutline />} />
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink label="Proyectos" href="#proyectos" icon={<ProjectsOutline />} />
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage label="Elementos de trabajo" />
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
         </Surface>
       </Section>
     </div>

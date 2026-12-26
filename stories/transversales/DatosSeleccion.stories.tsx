@@ -1,5 +1,18 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
+import { AddOutline, CalendarOutline, SearchOutline, StarOutline, UserOutline } from "@makeplane/propel/icons";
+import { Badge } from "@makeplane/propel/components/badge";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxSearch,
+  ComboboxTrigger,
+} from "@makeplane/propel/components/combobox";
+import { ComboboxField } from "@makeplane/propel/components/combobox-field";
 import {
   DEFAULT_SWATCH_COLORS,
   ColorPicker,
@@ -35,6 +48,12 @@ import type {
 import { Select } from "@plane/blocks/select";
 import { DotSeparator } from "@plane/blocks/utils";
 import { InfiniteVirtualList, VirtualList, VirtualListSkeleton } from "@plane/blocks/virtual-list";
+import {
+  PropertiesOverflowRow,
+  WorkItemPropertiesList,
+  WorkItemPropertyCountChip,
+} from "@plane/blocks/work-item-properties";
+import type { WorkItemPropertyEntry } from "@plane/blocks/work-item-properties";
 import { Section, Surface } from "../helpers/story-layout";
 
 const meta = {
@@ -44,7 +63,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Selectores genéricos y de propiedades, edición de color, ordenación y listas virtualizadas. Todos los bloques provienen de `@plane/blocks` y usan datos sintéticos locales.",
+          "Selectores genéricos y de propiedades, Combobox y Select de Propel, Base UI Combobox, edición de color, ordenación y listas virtualizadas. Todos los bloques provienen de `@plane/blocks` y usan datos sintéticos locales.",
       },
     },
   },
@@ -195,12 +214,123 @@ function SearchInputSelectDemo() {
   );
 }
 
+type TimezoneOption = { id: string; name: string; query: string };
+const TIMEZONE_OPTIONS: TimezoneOption[] = [
+  { id: "utc", name: "UTC", query: "utc coordinated universal" },
+  { id: "santiago", name: "America/Santiago", query: "santiago chile" },
+  { id: "madrid", name: "Europe/Madrid", query: "madrid españa" },
+  { id: "bogota", name: "America/Bogota", query: "bogota colombia" },
+  { id: "mexico", name: "America/Mexico_City", query: "mexico ciudad" },
+];
+
+function PropelComboboxDemo() {
+  const [value, setValue] = useState<string | null>("bruno");
+  return (
+    <Combobox<DirectoryOption, false>
+      items={DIRECTORY}
+      value={DIRECTORY.find((person) => person.id === value) ?? null}
+      onValueChange={(person) => setValue(person?.id ?? null)}
+      itemToStringLabel={(person) => person.name}
+      itemToStringValue={(person) => person.id}
+      isItemEqualToValue={(a, b) => a.id === b.id}
+    >
+      <ComboboxTrigger variant="secondary" size="lg" placeholder="Asignar responsable" />
+      <ComboboxContent aria-label="Personas" search={<ComboboxSearch placeholder="Buscar persona…" aria-label="Buscar persona" />}>
+        <ComboboxList aria-label="Personas">
+          {DIRECTORY.map((person) => (
+            <ComboboxItem
+              key={person.id}
+              value={person}
+              label={person.name}
+              icon={<span className="size-4 rounded-full" style={{ backgroundColor: person.color }} />}
+              trailing={person.email}
+            />
+          ))}
+          <ComboboxEmpty>Sin coincidencias</ComboboxEmpty>
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
+function PropelComboboxFieldDemo() {
+  const [value, setValue] = useState<string | null>("santiago");
+  return (
+    <ComboboxField<string, TimezoneOption>
+      aria-label="Zona horaria"
+      size="lg"
+      items={TIMEZONE_OPTIONS}
+      value={value}
+      onValueChange={(next) => setValue(next)}
+      getItemValue={(option) => option.id}
+      getItemLabel={(option) => option.name}
+      filter={(option, query) => option.query.includes(query.toLowerCase())}
+      empty="Sin zonas horarias"
+      searchLabel="Buscar zona horaria"
+      placeholder="Zona horaria"
+      hint="Se usa para mostrar fechas y recordatorios."
+    />
+  );
+}
+
+function BaseComboboxDemo() {
+  const [value, setValue] = useState<DirectoryOption | null>(DIRECTORY[0]);
+  const [query, setQuery] = useState("");
+  const filtered = DIRECTORY.filter((person) =>
+    `${person.name} ${person.email}`.toLowerCase().includes(query.toLowerCase())
+  );
+  return (
+    <BaseCombobox.Root
+      items={DIRECTORY}
+      value={value}
+      onValueChange={(next) => setValue(next ?? null)}
+      itemToStringLabel={(person) => person.name}
+      itemToStringValue={(person) => person.id}
+      isItemEqualToValue={(a, b) => a.id === b.id}
+    >
+      <div className="flex w-72 items-center gap-2 rounded-md border border-subtle bg-layer-1 px-2.5 py-1.5 focus-within:border-accent-strong">
+        <SearchOutline className="size-4 shrink-0 text-tertiary" />
+        <BaseCombobox.Input
+          aria-label="Buscar persona en Base UI"
+          placeholder="Buscar persona…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-5 min-w-0 flex-1 bg-transparent text-body-xs-regular text-primary outline-none placeholder:text-placeholder"
+        />
+      </div>
+      <BaseCombobox.Portal>
+        <BaseCombobox.Positioner sideOffset={6} className="z-50">
+          <BaseCombobox.Popup className="min-w-64 rounded-lg border border-subtle bg-surface-1 p-1 shadow-overlay outline-none">
+            <BaseCombobox.Empty className="px-2.5 py-2 text-caption-sm-regular text-tertiary">
+              Sin coincidencias
+            </BaseCombobox.Empty>
+            <BaseCombobox.List aria-label="Personas">
+              {filtered.map((person) => (
+                <BaseCombobox.Item
+                  key={person.id}
+                  value={person}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-body-xs-medium text-primary outline-none data-highlighted:bg-layer-1-hover"
+                >
+                  <span className="size-4 rounded-full" style={{ backgroundColor: person.color }} />
+                  <span className="min-w-0 flex-1 truncate">{person.name}</span>
+                  <span className="text-caption-sm-regular text-tertiary">{person.email}</span>
+                </BaseCombobox.Item>
+              ))}
+            </BaseCombobox.List>
+          </BaseCombobox.Popup>
+        </BaseCombobox.Positioner>
+      </BaseCombobox.Portal>
+      <span className="text-caption-sm-regular text-tertiary">Seleccionado: {value?.name ?? "ninguno"}</span>
+    </BaseCombobox.Root>
+  );
+}
+
 export const SelectorBuscable: Story = {
-  name: "Selectores buscables",
+  name: "Selector buscable",
   render: () => (
     <div className="max-w-4xl space-y-8">
       <Section
-        title="Select · selección única"
+        title="Select (blocks) · selección única"
         description="Búsqueda local, descripción secundaria e icono por opción."
       >
         <Surface>
@@ -208,7 +338,7 @@ export const SelectorBuscable: Story = {
         </Surface>
       </Section>
       <Section
-        title="Select · selección múltiple"
+        title="Select (blocks) · selección múltiple"
         description="Resolución por identificadores (`valueIds`) y resumen en el disparador."
       >
         <Surface>
@@ -216,11 +346,34 @@ export const SelectorBuscable: Story = {
         </Surface>
       </Section>
       <Section
-        title="Select · chips de búsqueda"
+        title="Select (blocks) · chips de búsqueda"
         description="Variante `search-input` con chips seleccionados en el propio campo."
       >
         <Surface>
           <SearchInputSelectDemo />
+        </Surface>
+      </Section>
+      <Section
+        title="Combobox (Propel) y ComboboxField (Propel)"
+        description="Primitivas de Propel sobre Base UI: selección con búsqueda, vacío y zona horaria tipada."
+      >
+        <Surface className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-3">
+            <p className="text-caption-sm-medium text-tertiary">Combobox</p>
+            <PropelComboboxDemo />
+          </div>
+          <div className="space-y-3">
+            <p className="text-caption-sm-medium text-tertiary">ComboboxField</p>
+            <PropelComboboxFieldDemo />
+          </div>
+        </Surface>
+      </Section>
+      <Section
+        title="Base UI Combobox · composición directa"
+        description="Root, Input, Portal, Positioner, Popup, List y Item de Base UI con estilos de tokens."
+      >
+        <Surface>
+          <BaseComboboxDemo />
         </Surface>
       </Section>
     </div>
@@ -376,6 +529,65 @@ function DateSelectDemo() {
   );
 }
 
+const WORK_ITEM_ENTRIES: WorkItemPropertyEntry[] = [
+  {
+    key: "state",
+    hidePriority: 0,
+    chip: <Badge label="En curso" variant="brand" size="sm" />,
+    menuRow: { icon: <UserOutline className="size-4" />, label: "Estado", preview: "En curso" },
+  },
+  {
+    key: "priority",
+    hidePriority: 1,
+    chip: <Badge label="Alta" variant="warning" size="sm" startIcon={<StarOutline />} />,
+    menuRow: { icon: <StarOutline className="size-4" />, label: "Prioridad", preview: "Alta" },
+  },
+  {
+    key: "assignee",
+    hidePriority: 2,
+    chip: <Badge label="Ana Torres" variant="info" size="sm" />,
+    menuRow: { icon: <UserOutline className="size-4" />, label: "Responsable", preview: "Ana Torres" },
+  },
+  {
+    key: "due",
+    hidePriority: 3,
+    chip: <Badge label="18 dic" variant="neutral" size="sm" startIcon={<CalendarOutline />} />,
+    menuRow: { icon: <CalendarOutline className="size-4" />, label: "Fecha límite", preview: "18 dic" },
+  },
+  {
+    key: "module",
+    hidePriority: 4,
+    chip: <Badge label="Facturación" variant="indigo" size="sm" />,
+    menuRow: { icon: <SearchOutline className="size-4" />, label: "Módulo", preview: "Facturación" },
+  },
+];
+
+function WorkItemPropertiesDemo() {
+  return (
+    <div className="space-y-4">
+      <WorkItemPropertiesList
+        className="flex flex-wrap items-center gap-2"
+        entries={WORK_ITEM_ENTRIES.map(({ key, chip }) => ({ key, chip }))}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <WorkItemPropertyCountChip icon={AddOutline} count={3} label="Subelementos" />
+        <WorkItemPropertyCountChip icon={SearchOutline} count={2} label="Vínculos" tooltipDisabled />
+        <span className="text-caption-sm-regular text-tertiary">Contadores de propiedades del elemento.</span>
+      </div>
+      <div className="max-w-md rounded-lg border border-subtle bg-layer-1 p-3">
+        <p className="mb-2 text-caption-sm-medium text-tertiary">PropertiesOverflowRow · ancho disponible 280 px</p>
+        <PropertiesOverflowRow
+          entries={WORK_ITEM_ENTRIES}
+          availableWidth={280}
+          menuLabel="Propiedades"
+          getTriggerAriaLabel={(hidden) => `${hidden} propiedades más`}
+          className="flex flex-wrap items-center gap-2"
+        />
+      </div>
+    </div>
+  );
+}
+
 export const PropiedadesDeTrabajo: Story = {
   name: "Propiedades de trabajo",
   render: () => (
@@ -389,6 +601,14 @@ export const PropiedadesDeTrabajo: Story = {
       <Section title="Fechas" description="Calendario de un día y rango con limpieza opcional.">
         <Surface>
           <DateSelectDemo />
+        </Surface>
+      </Section>
+      <Section
+        title="WorkItemProperties (blocks)"
+        description="Chips de propiedades en orden, contadores y fila con desbordamiento +N."
+      >
+        <Surface>
+          <WorkItemPropertiesDemo />
         </Surface>
       </Section>
     </div>

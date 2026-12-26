@@ -85,7 +85,7 @@ function SignUpDemo() {
               Te enviamos un enlace de verificación a <strong>{email}</strong>.
             </p>
           </div>
-          <Button label="Cambiar de correo" variant="secondary" size="md" onClick={() => setStep("email")} />
+          <Button stretch="auto" label="Cambiar de correo" variant="secondary" size="md" onClick={() => setStep("email")} />
         </div>
       </AuthShell>
     );
@@ -268,8 +268,8 @@ function WorkspaceSetupDemo() {
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Button label="Crear espacio de trabajo" variant="primary" size="lg" type="submit" />
-            <Button label="Cancelar" variant="secondary" size="lg" />
+            <Button stretch="auto" label="Crear espacio de trabajo" variant="primary" size="lg" type="submit" />
+            <Button stretch="auto" label="Cancelar" variant="secondary" size="lg" />
           </div>
         </form>
       </div>
