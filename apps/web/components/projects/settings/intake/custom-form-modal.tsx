@@ -6,9 +6,9 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@makeplane/propel/components/button";
-import { CloseOutline, PlusOutline, TrashOutline } from "@makeplane/propel/icons";
+import { CloseOutline, AddOutline, DeleteOutline } from "@makeplane/propel/icons";
 import type { TIntakeForm, TIntakeFormFieldConfig, TIntakeFormFieldType, TIssuePriorities } from "@plane/types";
-import { setToast, TOAST_TYPE } from "@plane/blocks/toast";
+import { setToast } from "@plane/blocks/toast";
 
 const FIELD_TYPES: Array<{ value: TIntakeFormFieldType; label: string }> = [
   { value: "text", label: "Texto corto" },
@@ -109,7 +109,7 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setToast({ type: TOAST_TYPE.ERROR, title: "Error", message: "El título del formulario es obligatorio." });
+      setToast({ type: "error", title: "Error", message: "El título del formulario es obligatorio." });
       return;
     }
 
@@ -118,7 +118,7 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
       const f = fields[i];
       if (!f.label.trim()) {
         setToast({
-          type: TOAST_TYPE.ERROR,
+          type: "error",
           title: "Error",
           message: `El campo #${i + 1} requiere una etiqueta.`,
         });
@@ -142,7 +142,7 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
           .filter(Boolean);
         if (opts.length === 0) {
           setToast({
-            type: TOAST_TYPE.ERROR,
+            type: "error",
             title: "Error",
             message: `El campo "${f.label}" necesita al menos una opción.`,
           });
@@ -166,7 +166,7 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
       onClose();
     } catch {
       setToast({
-        type: TOAST_TYPE.ERROR,
+        type: "error",
         title: "Error",
         message: "No se pudo guardar el formulario.",
       });
@@ -251,7 +251,7 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
                 type="button"
                 variant="secondary"
                 size="sm"
-                prependIcon={<PlusOutline className="h-3.5 w-3.5" />}
+                prependIcon={<AddOutline className="h-3.5 w-3.5" />}
                 // i18n-ignore: internal Spanish UI copy
                 label="Agregar campo"
                 onClick={addField}
@@ -305,7 +305,7 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
                         onClick={() => removeField(index)}
                         className="rounded p-1 text-tertiary hover:text-danger-primary"
                       >
-                        <TrashOutline className="h-3.5 w-3.5" />
+                        <DeleteOutline className="h-3.5 w-3.5" />
                       </button>
                     </div>
 

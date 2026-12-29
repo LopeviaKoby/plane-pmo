@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "../../node_modules/tailwindcss/index.css";
 /*
  * Design tokens + animations come from @makeplane/propel, which supersedes the
  * variables.css / animations.css this package used to ship. It defines every

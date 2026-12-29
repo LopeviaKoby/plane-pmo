@@ -8,16 +8,16 @@ import { useCallback, useEffect, useState } from "react";
 import { observer } from "mobx-react";
 import {
   CopyOutline,
-  ExternalLinkOutline,
-  PlusOutline,
+  LinkOutline,
+  AddOutline,
   RefreshOutline,
-  TrashOutline,
+  DeleteOutline,
   EditOutline,
 } from "@makeplane/propel/icons";
 import { Button } from "@makeplane/propel/components/button";
 import { SITES_URL } from "@plane/constants";
 import type { TIntakeForm, TIntakeSettings } from "@plane/types";
-import { setToast, TOAST_TYPE } from "@plane/blocks/toast";
+import { setToast } from "@plane/blocks/toast";
 import { useMember } from "@/hooks/store/use-member";
 import { intakeSettingsService } from "@/services/inbox/intake-settings.service";
 import { CustomIntakeFormModal } from "./custom-form-modal";
@@ -59,7 +59,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
       setForms(Array.isArray(formsRes) ? formsRes : []);
     } catch {
       setToast({
-        type: TOAST_TYPE.ERROR,
+        type: "error",
         title: "Error",
         message: "No se pudo cargar la configuración de Intake.",
       });
@@ -76,7 +76,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
 
   const copyText = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
-    setToast({ type: TOAST_TYPE.SUCCESS, title: "Copiado", message: `${label} copiado al portapapeles.` });
+    setToast({ type: "success", title: "Copiado", message: `${label} copiado al portapapeles.` });
   };
 
   const handleUpdateSettings = async (
@@ -88,9 +88,9 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
     try {
       const updated = await intakeSettingsService.update(workspaceSlug, projectId, settings.id, patch);
       setSettings(updated);
-      setToast({ type: TOAST_TYPE.SUCCESS, title: "Guardado", message: "Configuración de Intake actualizada." });
+      setToast({ type: "success", title: "Guardado", message: "Configuración de Intake actualizada." });
     } catch {
-      setToast({ type: TOAST_TYPE.ERROR, title: "Error", message: "No se pudo actualizar Intake." });
+      setToast({ type: "error", title: "Error", message: "No se pudo actualizar Intake." });
     }
   };
 
@@ -107,9 +107,9 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
     try {
       const updated = await intakeSettingsService.renewFormUrl(workspaceSlug, projectId, settings.id);
       setSettings(updated);
-      setToast({ type: TOAST_TYPE.SUCCESS, title: "URL renovada", message: "El enlace anterior dejó de funcionar." });
+      setToast({ type: "success", title: "URL renovada", message: "El enlace anterior dejó de funcionar." });
     } catch {
-      setToast({ type: TOAST_TYPE.ERROR, title: "Error", message: "No se pudo renovar el enlace." });
+      setToast({ type: "error", title: "Error", message: "No se pudo renovar el enlace." });
     }
   };
 
@@ -119,12 +119,12 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
       const updated = await intakeSettingsService.renewEmail(workspaceSlug, projectId, settings.id);
       setSettings(updated);
       setToast({
-        type: TOAST_TYPE.SUCCESS,
+        type: "success",
         title: "Correo renovado",
         message: "La dirección anterior dejó de recibir solicitudes.",
       });
     } catch {
-      setToast({ type: TOAST_TYPE.ERROR, title: "Error", message: "No se pudo renovar la dirección de correo." });
+      setToast({ type: "error", title: "Error", message: "No se pudo renovar la dirección de correo." });
     }
   };
 
@@ -132,11 +132,11 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
     if (editingForm) {
       const updated = await intakeSettingsService.updateForm(workspaceSlug, projectId, editingForm.id, payload);
       setForms((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
-      setToast({ type: TOAST_TYPE.SUCCESS, title: "Actualizado", message: "Formulario actualizado." });
+      setToast({ type: "success", title: "Actualizado", message: "Formulario actualizado." });
     } else {
       const created = await intakeSettingsService.createForm(workspaceSlug, projectId, payload);
       setForms((prev) => [created, ...prev]);
-      setToast({ type: TOAST_TYPE.SUCCESS, title: "Creado", message: "Formulario personalizado creado." });
+      setToast({ type: "success", title: "Creado", message: "Formulario personalizado creado." });
     }
   };
 
@@ -152,14 +152,14 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
     if (!isAdmin) return;
     const updated = await intakeSettingsService.renewCustomFormUrl(workspaceSlug, projectId, form.id);
     setForms((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
-    setToast({ type: TOAST_TYPE.SUCCESS, title: "URL renovada", message: "El enlace anterior dejó de funcionar." });
+    setToast({ type: "success", title: "URL renovada", message: "El enlace anterior dejó de funcionar." });
   };
 
   const handleDeleteCustomForm = async (form: TIntakeForm) => {
     if (!isAdmin) return;
     await intakeSettingsService.deleteForm(workspaceSlug, projectId, form.id);
     setForms((prev) => prev.filter((f) => f.id !== form.id));
-    setToast({ type: TOAST_TYPE.SUCCESS, title: "Eliminado", message: "Formulario eliminado." });
+    setToast({ type: "success", title: "Eliminado", message: "Formulario eliminado." });
   };
 
   if (loading || !settings) {
@@ -316,7 +316,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 rounded border border-subtle px-2.5 py-1.5 text-body-xs-medium text-secondary hover:text-primary"
               >
-                <ExternalLinkOutline className="h-3.5 w-3.5" />
+                <LinkOutline className="h-3.5 w-3.5" />
                 {/* i18n-ignore: internal Spanish UI copy */}
                 Abrir
               </a>
@@ -343,7 +343,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                   <Button
                     variant="primary"
                     size="sm"
-                    prependIcon={<PlusOutline className="h-3.5 w-3.5" />}
+                    prependIcon={<AddOutline className="h-3.5 w-3.5" />}
                     // i18n-ignore: internal Spanish UI copy
                     label="Nuevo formulario"
                     onClick={() => {
@@ -396,7 +396,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                                   onClick={() => handleDeleteCustomForm(form)}
                                   className="rounded p-1 text-tertiary hover:text-danger-primary"
                                 >
-                                  <TrashOutline className="h-3.5 w-3.5" />
+                                  <DeleteOutline className="h-3.5 w-3.5" />
                                 </button>
                               </>
                             )}
@@ -421,7 +421,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 rounded border border-subtle px-2 py-1 text-caption-md-medium text-secondary hover:text-primary"
                             >
-                              <ExternalLinkOutline className="h-3 w-3" />
+                              <LinkOutline className="h-3 w-3" />
                               {/* i18n-ignore: internal Spanish UI copy */}
                               Abrir
                             </a>
