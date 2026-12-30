@@ -186,6 +186,13 @@ class IntakeIssue(ChangeTrackerMixin, ProjectBaseModel):
                 name="intake_issue_snoozed_till_idx",
             ),
         ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "external_source", "external_id"],
+                condition=models.Q(deleted_at__isnull=True, external_id__isnull=False) & ~models.Q(external_id=""),
+                name="intake_issue_unique_external_per_project",
+            ),
+        ]
 
     def __str__(self):
         """Return name of the Issue"""

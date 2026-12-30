@@ -7,17 +7,20 @@ import html
 import logging
 
 # Third party imports
+import requests
 from celery import shared_task
 
 # Django imports
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.mail import EmailMultiAlternatives, get_connection
 
 # Module imports
-from plane.db.models import IntakeIssue, IssueComment
+from plane.db.models import FileAsset, IntakeIssue, IssueComment
 from plane.license.utils.instance_value import get_email_configuration
 from plane.utils.email import generate_plain_text_from_html
 from plane.utils.exception_logger import log_exception
+from plane.utils.path_validator import sanitize_filename
 
 logger = logging.getLogger("plane.worker")
 
@@ -188,3 +191,70 @@ def send_intake_comment_email_task(intake_issue_id, comment_id):
         _send_email_via_instance_smtp(intake_issue.source_email, subject, html_content)
     except Exception as e:
         log_exception(e)
+
+
+@shared_task
+def fetch_brevo_intake_attachments_task(intake_issue_id, attachments_meta):
+    """Download Brevo Inbound attachments via DownloadToken and persist them through S3Storage."""
+    api_key = (getattr(settings, "BREVO_API_KEY", "") or "").strip()
+    if not api_key or not attachments_meta:
+        return 0
+
+    try:
+        intake_issue = IntakeIssue.objects.select_related("issue", "project").filter(pk=intake_issue_id).first()
+        if not intake_issue:
+            return 0
+
+        max_size = int(getattr(settings, "FILE_SIZE_LIMIT", 5242880))
+        max_count = int(getattr(settings, "INTAKE_MAX_ATTACHMENTS", 5))
+        allowed_mimes = {m.lower() for m in getattr(settings, "ATTACHMENT_MIME_TYPES", [])}
+        saved = 0
+
+        for meta in attachments_meta[:max_count]:
+            if not isinstance(meta, dict):
+                continue
+            token = (meta.get("DownloadToken") or "").strip()
+            name = (meta.get("Name") or "attachment").strip()
+            content_type = (meta.get("ContentType") or "application/octet-stream").split(";")[0].strip().lower()
+            declared_size = meta.get("ContentLength") or meta.get("Size") or 0
+
+            if not token:
+                continue
+            if declared_size and int(declared_size) > max_size:
+                logger.warning("Skipping Brevo attachment %s: declared size %s exceeds limit", name, declared_size)
+                continue
+            if allowed_mimes and content_type not in allowed_mimes:
+                logger.warning("Skipping Brevo attachment %s: MIME %s not allowed", name, content_type)
+                continue
+
+            resp = requests.get(
+                f"https://api.brevo.com/v3/inbound/attachments/{token}",
+                headers={"api-key": api_key, "accept": "application/octet-stream"},
+                timeout=15,
+            )
+            if resp.status_code != 200:
+                logger.warning("Failed downloading Brevo attachment %s (HTTP %s)", name, resp.status_code)
+                continue
+
+            raw_bytes = resp.content
+            if not raw_bytes or len(raw_bytes) > max_size:
+                logger.warning("Skipping Brevo attachment %s: actual size %s invalid", name, len(raw_bytes))
+                continue
+
+            safe_name = sanitize_filename(name) or "attachment"
+            FileAsset.objects.create(
+                asset=ContentFile(raw_bytes, name=safe_name),
+                attributes={"name": safe_name, "type": content_type, "size": len(raw_bytes)},
+                size=len(raw_bytes),
+                workspace_id=intake_issue.workspace_id,
+                project_id=intake_issue.project_id,
+                issue_id=intake_issue.issue_id,
+                entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
+                is_uploaded=True,
+            )
+            saved += 1
+
+        return saved
+    except Exception as e:
+        log_exception(e)
+        return 0

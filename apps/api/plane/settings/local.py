@@ -20,6 +20,14 @@ if DEBUG:
 # Only show emails in console don't send it to smtp
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 
+# Allow running Celery tasks inline in local dev without RabbitMQ
+CELERY_TASK_ALWAYS_EAGER = os.environ.get("CELERY_TASK_ALWAYS_EAGER", "0") == "1"
+CELERY_TASK_EAGER_PROPAGATES = CELERY_TASK_ALWAYS_EAGER
+
+# Honor proxy HTTPS headers when accessed behind a reverse proxy or tunnel (e.g. Cloudflare Tunnel)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = os.environ.get("USE_X_FORWARDED_HOST", "1") == "1"
+
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",

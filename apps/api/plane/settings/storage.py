@@ -43,17 +43,22 @@ class S3Storage(S3Boto3Storage):
         self.aws_region = os.environ.get("AWS_REGION")
         # Use the AWS_S3_ENDPOINT_URL environment variable for the endpoint URL
         self.aws_s3_endpoint_url = os.environ.get("AWS_S3_ENDPOINT_URL") or os.environ.get("MINIO_ENDPOINT_URL")
+        # S3 addressing style ("path" for S3-compatible services like RustFS/MinIO, "virtual", or "auto")
+        self.addressing_style = (os.environ.get("AWS_S3_ADDRESSING_STYLE") or "").strip().lower() or None
         # Use the SIGNED_URL_EXPIRATION environment variable for the expiration time (default: 3600 seconds)
         self.signed_url_expiration = int(os.environ.get("SIGNED_URL_EXPIRATION", "3600"))
 
         def make_client(endpoint_url):
+            config_kwargs = {"signature_version": "s3v4"}
+            if self.addressing_style:
+                config_kwargs["s3"] = {"addressing_style": self.addressing_style}
             return boto3.client(
                 "s3",
                 aws_access_key_id=self.aws_access_key_id,
                 aws_secret_access_key=self.aws_secret_access_key,
-                region_name=self.aws_region,
+                region_name=self.aws_region or None,
                 endpoint_url=endpoint_url,
-                config=boto3.session.Config(signature_version="s3v4"),
+                config=boto3.session.Config(**config_kwargs),
             )
 
         # Presigned URLs make no network call, and with MinIO the signed URL must carry the host the

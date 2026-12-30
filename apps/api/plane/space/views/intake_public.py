@@ -12,6 +12,7 @@ import uuid
 # Django imports
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 # Third party imports
@@ -22,11 +23,17 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 # Module imports
-from plane.bgtasks.intake_email_tasks import build_tracking_url, send_intake_confirmation_email_task
+from plane.bgtasks.intake_email_tasks import (
+    build_tracking_url,
+    fetch_brevo_intake_attachments_task,
+    send_intake_confirmation_email_task,
+)
 from plane.db.models import FileAsset, Intake, IntakeForm, IntakeIssue, Issue, IssueComment, State, StateGroup
 from plane.db.models.intake import SourceType, generate_intake_token
+from plane.license.utils.instance_value import get_email_configuration
 from plane.utils.content_validator import validate_html_content
 from plane.utils.intake_forms import apply_intake_default_assignees, validate_custom_fields_data
+from plane.utils.path_validator import sanitize_filename
 
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TOKEN_EXTRACT_REGEX = re.compile(r"-([a-f0-9]{24})@", re.IGNORECASE)
@@ -43,6 +50,11 @@ STATUS_PUBLIC_MAP = {
 class PublicIntakeAnonThrottle(AnonRateThrottle):
     def get_rate(self):
         return getattr(settings, "INTAKE_PUBLIC_RATE_LIMIT", "10/minute")
+
+
+class BrevoWebhookThrottle(AnonRateThrottle):
+    def get_rate(self):
+        return getattr(settings, "INTAKE_WEBHOOK_RATE_LIMIT", "120/minute")
 
 
 def _get_or_create_triage_state(project):
@@ -64,7 +76,12 @@ def _resolve_intake_form(anchor):
     """Resolve an anchor to either (intake, custom_form) or (intake, None) for default form."""
     custom_form = (
         IntakeForm.objects.select_related("intake", "project", "workspace")
-        .filter(anchor=anchor, is_enabled=True, intake__is_forms_enabled=True)
+        .filter(
+            anchor=anchor,
+            is_enabled=True,
+            intake__is_forms_enabled=True,
+            project__intake_view=True,
+        )
         .first()
     )
     if custom_form:
@@ -72,7 +89,11 @@ def _resolve_intake_form(anchor):
 
     intake = (
         Intake.objects.select_related("project", "workspace")
-        .filter(form_anchor=anchor, is_forms_enabled=True)
+        .filter(
+            form_anchor=anchor,
+            is_forms_enabled=True,
+            project__intake_view=True,
+        )
         .first()
     )
     if intake:
@@ -81,18 +102,27 @@ def _resolve_intake_form(anchor):
     return None, None
 
 
+def _is_allowed_attachment(content_type, size):
+    max_size = int(getattr(settings, "FILE_SIZE_LIMIT", 5242880))
+    if not size or size > max_size:
+        return False
+    allowed_mimes = {m.lower() for m in getattr(settings, "ATTACHMENT_MIME_TYPES", [])}
+    normalized = (content_type or "application/octet-stream").split(";")[0].strip().lower()
+    return not allowed_mimes or normalized in allowed_mimes
+
+
 def _save_base64_attachment(issue, project, name, content_type, b64_content):
     if not b64_content or not name:
         return None
     try:
         raw_bytes = base64.b64decode(b64_content)
-        max_size = int(getattr(settings, "FILE_SIZE_LIMIT", 5242880))
-        if len(raw_bytes) > max_size:
+        normalized_type = (content_type or "application/octet-stream").split(";")[0].strip().lower()
+        if not _is_allowed_attachment(normalized_type, len(raw_bytes)):
             return None
-        safe_name = name.replace("/", "_").replace("\\", "_")[:255]
+        safe_name = sanitize_filename(name) or "attachment"
         asset = FileAsset.objects.create(
             asset=ContentFile(raw_bytes, name=f"{uuid.uuid4().hex}_{safe_name}"),
-            attributes={"name": safe_name, "type": content_type or "application/octet-stream", "size": len(raw_bytes)},
+            attributes={"name": safe_name, "type": normalized_type, "size": len(raw_bytes)},
             size=len(raw_bytes),
             workspace_id=project.workspace_id,
             project_id=project.id,
@@ -176,51 +206,56 @@ class PublicIntakeFormSubmitView(APIView):
 
         project = intake.project
         triage_state = _get_or_create_triage_state(project)
+        max_attachments = int(getattr(settings, "INTAKE_MAX_ATTACHMENTS", 5))
 
-        issue = Issue.objects.create(
-            name=title[:255],
-            description_html=safe_html,
-            description_json={},
-            priority=priority,
-            project_id=project.id,
-            workspace_id=project.workspace_id,
-            state_id=triage_state.id,
-        )
-        apply_intake_default_assignees(intake, issue)
+        with transaction.atomic():
+            issue = Issue.objects.create(
+                name=title[:255],
+                description_html=safe_html,
+                description_json={},
+                priority=priority,
+                project_id=project.id,
+                workspace_id=project.workspace_id,
+                state_id=triage_state.id,
+            )
+            apply_intake_default_assignees(intake, issue)
 
-        intake_issue = IntakeIssue.objects.create(
-            intake_id=intake.id,
-            project_id=project.id,
-            workspace_id=project.workspace_id,
-            issue_id=issue.id,
-            source=SourceType.FORMS,
-            source_name=name[:255],
-            source_email=email,
-            tracking_token=generate_intake_token(),
-            form=custom_form,
-            custom_fields_data=cleaned_custom_fields,
-        )
+            intake_issue = IntakeIssue.objects.create(
+                intake_id=intake.id,
+                project_id=project.id,
+                workspace_id=project.workspace_id,
+                issue_id=issue.id,
+                source=SourceType.FORMS,
+                source_name=name[:255],
+                source_email=email,
+                tracking_token=generate_intake_token(),
+                form=custom_form,
+                custom_fields_data=cleaned_custom_fields,
+            )
 
-        # Optional uploaded files via multipart or base64 JSON attachments
-        for uploaded_file in request.FILES.getlist("attachments"):
-            max_size = int(getattr(settings, "FILE_SIZE_LIMIT", 5242880))
-            if uploaded_file.size <= max_size:
-                FileAsset.objects.create(
-                    asset=uploaded_file,
-                    attributes={
-                        "name": uploaded_file.name,
-                        "type": uploaded_file.content_type or "application/octet-stream",
-                        "size": uploaded_file.size,
-                    },
-                    size=uploaded_file.size,
-                    workspace_id=project.workspace_id,
-                    project_id=project.id,
-                    issue_id=issue.id,
-                    entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
-                    is_uploaded=True,
-                )
+            # Optional uploaded files via multipart (validated by MIME, size, and count)
+            for uploaded_file in request.FILES.getlist("attachments")[:max_attachments]:
+                content_type = (uploaded_file.content_type or "application/octet-stream").split(";")[0].strip().lower()
+                if _is_allowed_attachment(content_type, uploaded_file.size):
+                    safe_name = sanitize_filename(uploaded_file.name) or "attachment"
+                    uploaded_file.name = safe_name
+                    FileAsset.objects.create(
+                        asset=uploaded_file,
+                        attributes={
+                            "name": safe_name,
+                            "type": content_type,
+                            "size": uploaded_file.size,
+                        },
+                        size=uploaded_file.size,
+                        workspace_id=project.workspace_id,
+                        project_id=project.id,
+                        issue_id=issue.id,
+                        entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
+                        is_uploaded=True,
+                    )
 
-        send_intake_confirmation_email_task.delay(str(intake_issue.id))
+            intake_issue_id_str = str(intake_issue.id)
+            transaction.on_commit(lambda: send_intake_confirmation_email_task.delay(intake_issue_id_str))
 
         return Response(
             {
@@ -319,6 +354,7 @@ class BrevoIntakeEmailWebhookView(APIView):
     """Inbound email webhook compatible with Brevo Inbound Parsing (`items[]` JSON format)."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [BrevoWebhookThrottle]
 
     def _is_authorized(self, request):
         expected_secret = getattr(settings, "INTAKE_EMAIL_WEBHOOK_SECRET", "")
@@ -328,10 +364,35 @@ class BrevoIntakeEmailWebhookView(APIView):
         header_secret = request.headers.get("X-Intake-Webhook-Secret", "")
         auth_header = request.headers.get("Authorization", "")
         bearer_secret = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
-        query_secret = request.query_params.get("token", "")
 
-        for candidate in (header_secret, bearer_secret, query_secret):
+        # Reject query-string tokens to avoid secret leaks in proxy/access logs.
+        for candidate in (header_secret, bearer_secret):
             if candidate and hmac.compare_digest(candidate, expected_secret):
+                return True
+        return False
+
+    def _is_auto_or_loop_email(self, item, sender_email):
+        if not sender_email:
+            return False
+        intake_domain = (getattr(settings, "INTAKE_EMAIL_DOMAIN", "") or "").strip().lower()
+        if intake_domain and sender_email.endswith(f"@{intake_domain}"):
+            return True
+        try:
+            email_from = (get_email_configuration()[6] or "").strip().lower()
+            if email_from and sender_email == email_from:
+                return True
+        except Exception:
+            pass
+
+        headers = item.get("Headers") or {}
+        if isinstance(headers, dict):
+            lowered = {str(k).lower(): str(v).lower() for k, v in headers.items()}
+            auto_sub = lowered.get("auto-submitted", "")
+            if auto_sub and auto_sub != "no":
+                return True
+            if lowered.get("x-auto-response-suppress"):
+                return True
+            if lowered.get("precedence") in ("bulk", "junk", "auto_reply", "list"):
                 return True
         return False
 
@@ -344,7 +405,12 @@ class BrevoIntakeEmailWebhookView(APIView):
             # Also support a single unwrapped item for convenience
             items = [request.data] if isinstance(request.data, dict) else []
 
+        configured_domain = (getattr(settings, "INTAKE_EMAIL_DOMAIN", "") or "").strip().lower()
+        max_spam = float(getattr(settings, "INTAKE_EMAIL_MAX_SPAM_SCORE", 5.0))
+        max_attachments = int(getattr(settings, "INTAKE_MAX_ATTACHMENTS", 5))
+
         processed = []
+        deduplicated = 0
         skipped = 0
 
         for item in items:
@@ -352,13 +418,29 @@ class BrevoIntakeEmailWebhookView(APIView):
                 skipped += 1
                 continue
 
-            to_list = item.get("To") or []
-            if isinstance(to_list, dict):
-                to_list = [to_list]
+            # Spam check
+            spam_score = item.get("SpamScore")
+            if spam_score is not None:
+                try:
+                    if float(spam_score) >= max_spam:
+                        skipped += 1
+                        continue
+                except (TypeError, ValueError):
+                    pass
+
+            recipients = []
+            for key in ("To", "Cc"):
+                val = item.get(key) or []
+                if isinstance(val, dict):
+                    recipients.append(val)
+                elif isinstance(val, list):
+                    recipients.extend(val)
 
             email_token = None
-            for recipient in to_list:
-                addr = recipient.get("Address", "") if isinstance(recipient, dict) else str(recipient)
+            for recipient in recipients:
+                addr = (recipient.get("Address", "") if isinstance(recipient, dict) else str(recipient)).strip()
+                if configured_domain and not addr.lower().endswith(f"@{configured_domain}"):
+                    continue
                 match = TOKEN_EXTRACT_REGEX.search(addr)
                 if match:
                     email_token = match.group(1).lower()
@@ -370,7 +452,11 @@ class BrevoIntakeEmailWebhookView(APIView):
 
             intake = (
                 Intake.objects.select_related("project", "workspace")
-                .filter(email_token=email_token, is_email_enabled=True)
+                .filter(
+                    email_token=email_token,
+                    is_email_enabled=True,
+                    project__intake_view=True,
+                )
                 .first()
             )
             if not intake:
@@ -380,6 +466,23 @@ class BrevoIntakeEmailWebhookView(APIView):
             sender = item.get("From") or {}
             sender_email = (sender.get("Address", "") if isinstance(sender, dict) else str(sender)).strip().lower()
             sender_name = (sender.get("Name", "") if isinstance(sender, dict) else "").strip() or None
+
+            if self._is_auto_or_loop_email(item, sender_email):
+                skipped += 1
+                continue
+
+            external_id = str(item.get("MessageId") or "").strip()[:255] or None
+            if (
+                external_id
+                and IntakeIssue.objects.filter(
+                    project_id=intake.project_id,
+                    external_source="brevo",
+                    external_id=external_id,
+                ).exists()
+            ):
+                deduplicated += 1
+                continue
+
             subject = (item.get("Subject") or "Sin asunto").strip()[:255]
 
             raw_html = item.get("RawHtmlBody")
@@ -388,52 +491,84 @@ class BrevoIntakeEmailWebhookView(APIView):
                 description_html = safe_html if safe_html is not None else "<p></p>"
             else:
                 text_body = item.get("ExtractedMarkdownMessage") or item.get("RawTextBody") or ""
-                description_html = f"<p>{html.escape(text_body).replace(chr(10), '<br/>')}</p>" if text_body else "<p></p>"
+                description_html = (
+                    f"<p>{html.escape(text_body).replace(chr(10), '<br/>')}</p>" if text_body else "<p></p>"
+                )
 
             project = intake.project
             triage_state = _get_or_create_triage_state(project)
 
-            issue = Issue.objects.create(
-                name=subject,
-                description_html=description_html,
-                description_json={},
-                priority="none",
-                project_id=project.id,
-                workspace_id=project.workspace_id,
-                state_id=triage_state.id,
-            )
-            apply_intake_default_assignees(intake, issue)
+            try:
+                with transaction.atomic():
+                    issue = Issue.objects.create(
+                        name=subject,
+                        description_html=description_html,
+                        description_json={},
+                        priority="none",
+                        project_id=project.id,
+                        workspace_id=project.workspace_id,
+                        state_id=triage_state.id,
+                    )
+                    apply_intake_default_assignees(intake, issue)
 
-            intake_issue = IntakeIssue.objects.create(
-                intake_id=intake.id,
-                project_id=project.id,
-                workspace_id=project.workspace_id,
-                issue_id=issue.id,
-                source=SourceType.EMAIL,
-                source_name=sender_name,
-                source_email=sender_email or None,
-                external_source="brevo",
-                external_id=str(item.get("MessageId") or "")[:255] or None,
-                tracking_token=generate_intake_token(),
-                extra={"received_at": timezone.now().isoformat()},
-            )
-
-            for attachment in item.get("Attachments") or []:
-                if isinstance(attachment, dict):
-                    _save_base64_attachment(
-                        issue=issue,
-                        project=project,
-                        name=attachment.get("Name"),
-                        content_type=attachment.get("ContentType"),
-                        b64_content=attachment.get("Content"),
+                    intake_issue = IntakeIssue.objects.create(
+                        intake_id=intake.id,
+                        project_id=project.id,
+                        workspace_id=project.workspace_id,
+                        issue_id=issue.id,
+                        source=SourceType.EMAIL,
+                        source_name=sender_name,
+                        source_email=sender_email or None,
+                        external_source="brevo",
+                        external_id=external_id,
+                        tracking_token=generate_intake_token(),
+                        extra={"received_at": timezone.now().isoformat()},
                     )
 
-            if sender_email:
-                send_intake_confirmation_email_task.delay(str(intake_issue.id))
+                    brevo_download_tokens = []
+                    for attachment in (item.get("Attachments") or [])[:max_attachments]:
+                        if not isinstance(attachment, dict):
+                            continue
+                        if attachment.get("DownloadToken"):
+                            brevo_download_tokens.append(
+                                {
+                                    "DownloadToken": attachment.get("DownloadToken"),
+                                    "Name": attachment.get("Name"),
+                                    "ContentType": attachment.get("ContentType"),
+                                    "ContentLength": attachment.get("ContentLength") or attachment.get("Size"),
+                                }
+                            )
+                        elif attachment.get("Content"):
+                            _save_base64_attachment(
+                                issue=issue,
+                                project=project,
+                                name=attachment.get("Name"),
+                                content_type=attachment.get("ContentType"),
+                                b64_content=attachment.get("Content"),
+                            )
 
-            processed.append(str(intake_issue.id))
+                    intake_issue_id_str = str(intake_issue.id)
+                    if brevo_download_tokens:
+                        transaction.on_commit(
+                            lambda iid=intake_issue_id_str, toks=brevo_download_tokens: (
+                                fetch_brevo_intake_attachments_task.delay(iid, toks)
+                            )
+                        )
+                    if sender_email:
+                        transaction.on_commit(
+                            lambda iid=intake_issue_id_str: send_intake_confirmation_email_task.delay(iid)
+                        )
+
+                    processed.append(intake_issue_id_str)
+            except IntegrityError:
+                deduplicated += 1
 
         return Response(
-            {"processed": len(processed), "skipped": skipped, "intake_issue_ids": processed},
+            {
+                "processed": len(processed),
+                "deduplicated": deduplicated,
+                "skipped": skipped,
+                "intake_issue_ids": processed,
+            },
             status=status.HTTP_200_OK,
         )

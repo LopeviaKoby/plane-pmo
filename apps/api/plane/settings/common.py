@@ -9,6 +9,7 @@ import ipaddress
 import logging
 import os
 from urllib.parse import parse_qs
+from urllib.parse import quote
 from urllib.parse import urlparse
 from urllib.parse import urljoin
 
@@ -169,6 +170,10 @@ API_KEY_RATE_LIMIT = os.environ.get("API_KEY_RATE_LIMIT", "60/minute")
 INTAKE_EMAIL_DOMAIN = os.environ.get("INTAKE_EMAIL_DOMAIN", "")
 INTAKE_EMAIL_WEBHOOK_SECRET = os.environ.get("INTAKE_EMAIL_WEBHOOK_SECRET", "")
 INTAKE_PUBLIC_RATE_LIMIT = os.environ.get("INTAKE_PUBLIC_RATE_LIMIT", "10/minute")
+INTAKE_WEBHOOK_RATE_LIMIT = os.environ.get("INTAKE_WEBHOOK_RATE_LIMIT", "120/minute")
+INTAKE_EMAIL_MAX_SPAM_SCORE = float(os.environ.get("INTAKE_EMAIL_MAX_SPAM_SCORE", "5.0"))
+INTAKE_MAX_ATTACHMENTS = int(os.environ.get("INTAKE_MAX_ATTACHMENTS", "5"))
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
 
 # Django Auth Backend
 AUTHENTICATION_BACKENDS = ("django.contrib.auth.backends.ModelBackend",)  # default
@@ -375,6 +380,7 @@ AWS_DEFAULT_ACL = "public-read"
 AWS_QUERYSTRING_AUTH = False
 AWS_S3_FILE_OVERWRITE = False
 AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL", None) or os.environ.get("MINIO_ENDPOINT_URL", None)
+AWS_S3_ADDRESSING_STYLE = os.environ.get("AWS_S3_ADDRESSING_STYLE", "") or None
 if AWS_S3_ENDPOINT_URL and USE_MINIO:
     parsed_url = urlparse(os.environ.get("WEB_URL", "http://localhost"))
     AWS_S3_CUSTOM_DOMAIN = f"{parsed_url.netloc}/{AWS_STORAGE_BUCKET_NAME}"
@@ -396,7 +402,10 @@ AMQP_URL = os.environ.get("AMQP_URL")
 if AMQP_URL:
     CELERY_BROKER_URL = AMQP_URL
 else:
-    CELERY_BROKER_URL = f"amqp://{RABBITMQ_USER}:{RABBITMQ_PASSWORD}@{RABBITMQ_HOST}:{RABBITMQ_PORT}/{RABBITMQ_VHOST}"
+    _mq_user = quote(RABBITMQ_USER, safe="")
+    _mq_password = quote(RABBITMQ_PASSWORD, safe="")
+    _mq_vhost = "" if RABBITMQ_VHOST in ("", "/") else quote(RABBITMQ_VHOST.lstrip("/"), safe="")
+    CELERY_BROKER_URL = f"amqp://{_mq_user}:{_mq_password}@{RABBITMQ_HOST}:{RABBITMQ_PORT}/{_mq_vhost}"
 
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_SERIALIZER = "json"
@@ -420,6 +429,7 @@ CELERY_IMPORTS = (
     # background tasks
     "plane.bgtasks.logger_task",
     "plane.bgtasks.webhook_task",
+    "plane.bgtasks.intake_email_tasks",
 )
 
 FILE_SIZE_LIMIT = int(os.environ.get("FILE_SIZE_LIMIT", 5242880))

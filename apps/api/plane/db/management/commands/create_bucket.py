@@ -17,13 +17,19 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         # Create a session using the credentials from Django settings
         try:
+            addressing_style = (os.environ.get("AWS_S3_ADDRESSING_STYLE") or "").strip().lower() or None
+            config_kwargs = {"signature_version": "s3v4"}
+            if addressing_style:
+                config_kwargs["s3"] = {"addressing_style": addressing_style}
+            endpoint_url = os.environ.get("AWS_S3_ENDPOINT_URL") or os.environ.get("MINIO_ENDPOINT_URL") or None
+            region_name = os.environ.get("AWS_REGION") or None
             s3_client = boto3.client(
                 "s3",
-                endpoint_url=os.environ.get("AWS_S3_ENDPOINT_URL"),  # MinIO endpoint
-                aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),  # MinIO access key
-                aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),  # MinIO secret key
-                region_name=os.environ.get("AWS_REGION"),  # MinIO region
-                config=boto3.session.Config(signature_version="s3v4"),
+                endpoint_url=endpoint_url,  # RustFS / MinIO / S3 endpoint
+                aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
+                aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),
+                region_name=region_name,
+                config=boto3.session.Config(**config_kwargs),
             )
             # Get the bucket name from the environment
             bucket_name = os.environ.get("AWS_S3_BUCKET_NAME")
@@ -34,9 +40,9 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(f"Bucket '{bucket_name}' exists."))
             return
         except ClientError as e:
-            error_code = int(e.response["Error"]["Code"])
+            error_code = str(e.response.get("Error", {}).get("Code", ""))
             bucket_name = os.environ.get("AWS_S3_BUCKET_NAME")
-            if error_code == 404:
+            if error_code in ("404", "NoSuchBucket", "NotFound"):
                 # Bucket does not exist, create it
                 self.stdout.write(self.style.WARNING(f"Bucket '{bucket_name}' does not exist. Creating bucket..."))
                 try:
@@ -48,7 +54,7 @@ class Command(BaseCommand):
                     self.stdout.write(self.style.ERROR(f"Failed to create bucket: {create_error}"))
 
             # Handle the exception if access to the bucket is forbidden
-            elif error_code == 403:
+            elif error_code in ("403", "AccessDenied", "Forbidden"):
                 # Access to the bucket is forbidden
                 self.stdout.write(
                     self.style.ERROR(f"Access to the bucket '{bucket_name}' is forbidden. Check permissions.")

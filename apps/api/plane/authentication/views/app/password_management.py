@@ -78,29 +78,25 @@ class ForgotPasswordEndpoint(APIView):
             )
             return Response(exc.get_error_dict(), status=status.HTTP_400_BAD_REQUEST)
 
-        # Get the user
+        # Enforce per-email limit before user lookup so existing and non-existing emails behave identically.
+        if not forgot_password_email_allowed(email):
+            exc = AuthenticationException(
+                error_code=AUTHENTICATION_ERROR_CODES["RATE_LIMIT_EXCEEDED"],
+                error_message="RATE_LIMIT_EXCEEDED",
+            )
+            return Response(exc.get_error_dict(), status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+        # Get the user — always return the same generic 200 response to prevent user enumeration.
         user = User.objects.filter(email=email).first()
         if user:
-            if not forgot_password_email_allowed(user.email):
-                exc = AuthenticationException(
-                    error_code=AUTHENTICATION_ERROR_CODES["RATE_LIMIT_EXCEEDED"],
-                    error_message="RATE_LIMIT_EXCEEDED",
-                )
-                return Response(exc.get_error_dict(), status=status.HTTP_429_TOO_MANY_REQUESTS)
-            # Get the reset token for user
             uidb64, token = generate_password_token(user=user)
             current_site = base_host(request=request, is_app=True)
-            # send the forgot password email
             forgot_password.delay(user.first_name, user.email, uidb64, token, current_site)
-            return Response(
-                {"message": "Check your email to reset your password"},
-                status=status.HTTP_200_OK,
-            )
-        exc = AuthenticationException(
-            error_code=AUTHENTICATION_ERROR_CODES["USER_DOES_NOT_EXIST"],
-            error_message="USER_DOES_NOT_EXIST",
+
+        return Response(
+            {"message": "If an account exists for this email, check your inbox for a password reset link."},
+            status=status.HTTP_200_OK,
         )
-        return Response(exc.get_error_dict(), status=status.HTTP_400_BAD_REQUEST)
 
 
 class ResetPasswordEndpoint(View):

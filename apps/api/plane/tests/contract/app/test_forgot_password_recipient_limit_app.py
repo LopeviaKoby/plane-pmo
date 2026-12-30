@@ -66,3 +66,23 @@ class TestForgotPasswordRecipientLimit:
             response = APIClient().post(url, {"email": EMAIL}, format="json", REMOTE_ADDR="10.0.1.1")
             assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
             assert send.call_count == FORGOT_PASSWORD_EMAILS_PER_RECIPIENT
+
+    @pytest.mark.parametrize(
+        "url, task",
+        [
+            ("/auth/forgot-password/", "plane.authentication.views.app.password_management.forgot_password.delay"),
+            (
+                "/auth/spaces/forgot-password/",
+                "plane.authentication.views.space.password_management.forgot_password.delay",
+            ),
+        ],
+    )
+    def test_forgot_password_prevents_user_enumeration(self, setup, url, task):
+        with patch(task) as send:
+            existing = APIClient().post(url, {"email": EMAIL}, format="json", REMOTE_ADDR="10.0.2.1")
+            missing = APIClient().post(url, {"email": "nobody@plane.so"}, format="json", REMOTE_ADDR="10.0.2.2")
+            assert existing.status_code == status.HTTP_200_OK
+            assert missing.status_code == status.HTTP_200_OK
+            assert existing.json() == missing.json()
+            assert "USER_DOES_NOT_EXIST" not in str(missing.content)
+            assert send.call_count == 1

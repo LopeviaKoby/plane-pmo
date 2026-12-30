@@ -14,7 +14,7 @@ from .issue import IssueIntakeSerializer, LabelLiteSerializer, IssueDetailSerial
 from .project import ProjectLiteSerializer
 from .state import StateLiteSerializer
 from .user import UserLiteSerializer
-from plane.db.models import Intake, IntakeForm, IntakeIssue, Issue, StateGroup, State, User
+from plane.db.models import Intake, IntakeForm, IntakeIssue, Issue, ProjectMember, StateGroup, State, User
 from plane.utils.intake_forms import validate_fields_config
 from plane.utils.timezone_converter import snooze_day_start
 
@@ -34,6 +34,22 @@ class IntakeSerializer(BaseSerializer):
         model = Intake
         fields = "__all__"
         read_only_fields = ["project", "workspace", "form_anchor", "email_token"]
+
+    def validate_default_assignees(self, value):
+        if not value or not self.instance:
+            return value
+        active_member_ids = set(
+            ProjectMember.objects.filter(
+                project_id=self.instance.project_id,
+                workspace_id=self.instance.workspace_id,
+                is_active=True,
+                member_id__in=[u.id for u in value],
+            ).values_list("member_id", flat=True)
+        )
+        invalid_ids = [str(u.id) for u in value if u.id not in active_member_ids]
+        if invalid_ids:
+            raise serializers.ValidationError("All default assignees must be active members of this project.")
+        return value
 
 
 class IntakeFormSerializer(BaseSerializer):
