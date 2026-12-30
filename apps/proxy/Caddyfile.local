@@ -1,0 +1,95 @@
+{
+	auto_https off
+	admin off
+	servers {
+		max_header_size 25MB
+		client_ip_headers CF-Connecting-IP X-Forwarded-For X-Real-IP
+		trusted_proxies static 127.0.0.1/32 ::1/128
+	}
+}
+
+http://127.0.0.1:8080, http://localhost:8080, http://{$LOCAL_TUNNEL_HOST:localhost}:8080 {
+	bind 127.0.0.1
+	encode zstd gzip
+
+	header {
+		?X-Frame-Options "DENY"
+		?X-Content-Type-Options "nosniff"
+	}
+
+	# API, auth, static & media -> Django backend (never cache private/auth responses)
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			header_down Cache-Control "no-store"
+		}
+	}
+
+	handle /auth/* {
+		reverse_proxy 127.0.0.1:8000 {
+			header_down Cache-Control "no-store"
+		}
+	}
+
+	handle /static/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle /media/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Space (SSR production runtime via react-router-serve on 127.0.0.1:3002)
+	redir /spaces /spaces/ permanent
+	handle /spaces/* {
+		reverse_proxy 127.0.0.1:3002
+	}
+
+	# Admin (SPA build under /god-mode/)
+	redir /god-mode /god-mode/ permanent
+	handle /god-mode/assets/* {
+		uri strip_prefix /god-mode
+		root * ./apps/admin/build/client
+		@exists file
+		handle @exists {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-store"
+			respond 404
+		}
+	}
+	handle /god-mode/* {
+		uri strip_prefix /god-mode
+		root * ./apps/admin/build/client
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Web (SPA build under /)
+	handle /assets/* {
+		root * ./apps/web/build/client
+		@exists file
+		handle @exists {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-store"
+			respond 404
+		}
+	}
+	handle {
+		root * ./apps/web/build/client
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Explicitly reject unrecognized Host headers instead of returning empty HTTP 200.
+http://:8080 {
+	bind 127.0.0.1
+	respond "Misdirected Request: unauthorized Host header" 421
+}
