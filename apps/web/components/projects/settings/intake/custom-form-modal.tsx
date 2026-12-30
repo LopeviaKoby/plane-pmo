@@ -6,11 +6,17 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@makeplane/propel/components/button";
+import { Checkbox } from "@makeplane/propel/components/checkbox";
+import { Switch } from "@makeplane/propel/components/switch";
 import { CloseOutline, AddOutline, DeleteOutline } from "@makeplane/propel/icons";
 import type { TIntakeForm, TIntakeFormFieldConfig, TIntakeFormFieldType, TIssuePriorities } from "@plane/types";
+import { PrioritySelect } from "@plane/blocks/property-select";
+import { Select } from "@plane/blocks/select";
 import { setToast } from "@plane/blocks/toast";
 
-const FIELD_TYPES: Array<{ value: TIntakeFormFieldType; label: string }> = [
+type TFieldTypeOption = { value: TIntakeFormFieldType; label: string };
+
+const FIELD_TYPES: TFieldTypeOption[] = [
   { value: "text", label: "Texto corto" },
   { value: "textarea", label: "Texto largo" },
   { value: "number", label: "Número" },
@@ -19,14 +25,6 @@ const FIELD_TYPES: Array<{ value: TIntakeFormFieldType; label: string }> = [
   { value: "checkbox", label: "Casilla (Sí/No)" },
   { value: "date", label: "Fecha" },
   { value: "slider", label: "Slider (0–10)" },
-];
-
-const PRIORITIES: Array<{ value: TIssuePriorities; label: string }> = [
-  { value: "none", label: "Sin prioridad" },
-  { value: "low", label: "Baja" },
-  { value: "medium", label: "Media" },
-  { value: "high", label: "Alta" },
-  { value: "urgent", label: "Urgente" },
 ];
 
 type Props = {
@@ -219,28 +217,23 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
             <div className="flex flex-col gap-1.5">
               {/* i18n-ignore: internal Spanish UI copy */}
               <label className="text-body-xs-medium text-secondary">Prioridad por defecto</label>
-              <select
+              <PrioritySelect
                 value={defaultPriority}
-                onChange={(e) => setDefaultPriority(e.target.value as TIssuePriorities)}
-                className="rounded-md border border-subtle bg-surface-2 px-3 py-2 text-body-xs-regular text-primary outline-none"
-              >
-                {PRIORITIES.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setDefaultPriority(val)}
+                variant="select-xl"
+                className="w-full"
+              />
             </div>
 
-            <label className="mt-6 flex items-center gap-2 text-body-xs-regular text-primary">
-              <input
-                type="checkbox"
+            <div className="mt-6 flex items-center gap-2 text-body-xs-regular text-primary">
+              <Switch
+                size="sm"
                 checked={includeDescription}
-                onChange={(e) => setIncludeDescription(e.target.checked)}
+                onCheckedChange={(checked) => setIncludeDescription(Boolean(checked))}
               />
               {/* i18n-ignore: internal Spanish UI copy */}
-              Incluir campo de descripción enriquecida
-            </label>
+              <span>Incluir campo de descripción enriquecida</span>
+            </div>
           </div>
 
           <div className="rounded-md border border-subtle bg-surface-2/40 p-4">
@@ -280,26 +273,31 @@ export function CustomIntakeFormModal({ isOpen, initialForm, onClose, onSave }: 
                         placeholder="Etiqueta del campo (ej. Severidad)"
                         className="min-w-[180px] flex-1 rounded border border-subtle bg-surface-2 px-2.5 py-1.5 text-body-xs-regular text-primary outline-none"
                       />
-                      <select
-                        value={field.type}
-                        onChange={(e) => updateField(index, { type: e.target.value as TIntakeFormFieldType })}
-                        className="rounded border border-subtle bg-surface-2 px-2.5 py-1.5 text-body-xs-regular text-primary outline-none"
-                      >
-                        {FIELD_TYPES.map((t) => (
-                          <option key={t.value} value={t.value}>
-                            {t.label}
-                          </option>
-                        ))}
-                      </select>
-                      <label className="flex items-center gap-1.5 text-body-xs-regular text-secondary">
-                        <input
-                          type="checkbox"
-                          checked={field.required}
-                          onChange={(e) => updateField(index, { required: e.target.checked })}
-                        />
-                        {/* i18n-ignore: internal Spanish UI copy */}
-                        Obligatorio
-                      </label>
+                      <div className="w-44 shrink-0">
+                        <Select<TFieldTypeOption>
+                          getValues={() => FIELD_TYPES}
+                          value={FIELD_TYPES.find((t) => t.value === field.type) ?? FIELD_TYPES[0]}
+                          onChange={(next) =>
+                            updateField(index, { type: (next || "text") as TIntakeFormFieldType })
+                          }
+                          showSearch={false}
+                          pinSelected={false}
+                          getOptionValue={(t) => t.value}
+                          getOptionLabel={(t) => t.label}
+                        >
+                          <Select.Trigger<TFieldTypeOption>
+                            variant="select-lg"
+                            className="w-full"
+                            label={(selected) => selected[0]?.label ?? FIELD_TYPES[0].label}
+                          />
+                        </Select>
+                      </div>
+                      <Checkbox
+                        checked={field.required}
+                        onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })}
+                        // i18n-ignore: internal Spanish UI copy
+                        label="Obligatorio"
+                      />
                       <button
                         type="button"
                         onClick={() => removeField(index)}

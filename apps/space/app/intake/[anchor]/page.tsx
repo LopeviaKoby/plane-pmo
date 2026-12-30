@@ -6,6 +6,10 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
+import { Checkbox } from "@makeplane/propel/components/checkbox";
+import { PrioritySelect } from "@plane/blocks/property-select";
+import { Select } from "@plane/blocks/select";
+import type { TIssuePriorities } from "@plane/types";
 import { publicIntakeService } from "@/services/intake.service";
 import type {
   TIntakeFormFieldConfig,
@@ -24,7 +28,7 @@ export default function PublicIntakeFormPage() {
   const [email, setEmail] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState("none");
+  const [priority, setPriority] = useState<TIssuePriorities>("none");
   const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
 
   const [submitting, setSubmitting] = useState(false);
@@ -42,7 +46,7 @@ export default function PublicIntakeFormPage() {
       .then((data) => {
         if (!active) return;
         setConfig(data);
-        setPriority(data.default_priority || "none");
+        setPriority((data.default_priority || "none") as TIssuePriorities);
         const defaults: Record<string, unknown> = {};
         (data.fields_config || []).forEach((f) => {
           if (f.type === "slider") defaults[f.key] = 0;
@@ -167,20 +171,23 @@ export default function PublicIntakeFormPage() {
         )}
 
         {field.type === "select" && (
-          <select
-            value={typeof val === "string" ? val : ""}
-            onChange={(e) => setCustomValue(field.key, e.target.value)}
-            required={field.required}
-            className="rounded-md border border-subtle bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent-strong"
+          <Select<string>
+            getValues={() => field.options || []}
+            value={typeof val === "string" && val !== "" ? val : null}
+            onChange={(next) => setCustomValue(field.key, next || "")}
+            showSearch={false}
+            pinSelected={false}
+            // i18n-ignore: internal Spanish UI copy
+            placeholder="Selecciona una opción..."
+            getOptionValue={(opt) => opt}
+            getOptionLabel={(opt) => opt}
           >
-            {/* i18n-ignore: internal Spanish UI copy */}
-            <option value="">Selecciona una opción...</option>
-            {(field.options || []).map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
+            <Select.Trigger<string>
+              variant="select-xl"
+              className="w-full"
+              label={(selected) => selected[0] || "Selecciona una opción..."}
+            />
+          </Select>
         )}
 
         {field.type === "multiselect" && (
@@ -206,15 +213,12 @@ export default function PublicIntakeFormPage() {
         )}
 
         {field.type === "checkbox" && (
-          <label className="flex items-center gap-2 text-sm text-secondary">
-            <input
-              type="checkbox"
-              checked={Boolean(val)}
-              onChange={(e) => setCustomValue(field.key, e.target.checked)}
-            />
-            {/* i18n-ignore: internal Spanish UI copy */}
-            <span>Sí</span>
-          </label>
+          <Checkbox
+            checked={Boolean(val)}
+            onCheckedChange={(checked) => setCustomValue(field.key, Boolean(checked))}
+            // i18n-ignore: internal Spanish UI copy
+            label="Sí"
+          />
         )}
 
         {field.type === "slider" && (
@@ -379,22 +383,14 @@ export default function PublicIntakeFormPage() {
           <div className="flex flex-col gap-1.5">
             {/* i18n-ignore: internal Spanish UI copy */}
             <label className="text-sm font-medium text-primary">Prioridad sugerida</label>
-            <select
-              value={priority}
-              onChange={(e) => setPriority(e.target.value)}
-              className="rounded-md border border-subtle bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent-strong sm:w-56"
-            >
-              {/* i18n-ignore: internal Spanish UI copy */}
-              <option value="none">Sin especificar</option>
-              {/* i18n-ignore: internal Spanish UI copy */}
-              <option value="low">Baja</option>
-              {/* i18n-ignore: internal Spanish UI copy */}
-              <option value="medium">Media</option>
-              {/* i18n-ignore: internal Spanish UI copy */}
-              <option value="high">Alta</option>
-              {/* i18n-ignore: internal Spanish UI copy */}
-              <option value="urgent">Urgente</option>
-            </select>
+            <div className="sm:w-56">
+              <PrioritySelect
+                value={priority}
+                onChange={(next) => setPriority(next)}
+                variant="select-xl"
+                className="w-full"
+              />
+            </div>
           </div>
 
           <div className="pt-2">

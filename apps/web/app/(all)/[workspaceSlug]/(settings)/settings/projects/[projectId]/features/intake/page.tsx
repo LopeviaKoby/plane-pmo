@@ -11,6 +11,7 @@ import { useTranslation } from "@plane/i18n";
 import { EUserPermissions, EUserPermissionsLevel, SETTINGS_DOCS_URLS } from "@plane/constants";
 import { NotAuthorizedView } from "@/components/auth-screens/not-authorized-view";
 import { PageHead } from "@/components/core/page-title";
+import { ProjectIntakeSettingsPanel } from "@/components/projects/settings/intake/settings-panel";
 import { SettingsContentWrapper } from "@/components/settings/content-wrapper";
 import { SettingsHeading } from "@/components/settings/heading";
 import { ProjectSettingsFeatureControlItem } from "@/components/settings/project/content/feature-control-item";
@@ -56,6 +57,13 @@ function FeaturesIntakeSettingsPage({ params }: Route.ComponentProps) {
             value={!!currentProjectDetails?.inbox_view}
             workspaceSlug={workspaceSlug}
           />
+          {Boolean(currentProjectDetails?.inbox_view) && (
+            <ProjectIntakeSettingsPanel
+              workspaceSlug={workspaceSlug}
+              projectId={projectId}
+              isAdmin={canPerformProjectAdminActions}
+            />
+          )}
         </div>
       </section>
     </SettingsContentWrapper>

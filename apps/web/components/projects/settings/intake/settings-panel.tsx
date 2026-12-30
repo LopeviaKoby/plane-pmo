@@ -15,6 +15,7 @@ import {
   EditOutline,
 } from "@makeplane/propel/icons";
 import { Button } from "@makeplane/propel/components/button";
+import { Switch } from "@makeplane/propel/components/switch";
 import { SITES_URL } from "@plane/constants";
 import type { TIntakeForm, TIntakeSettings } from "@plane/types";
 import { setToast } from "@plane/blocks/toast";
@@ -30,7 +31,8 @@ type Props = {
 
 function buildPublicFormUrl(anchor: string | null | undefined) {
   if (!anchor) return "";
-  const base = (SITES_URL || window.location.origin).replace(/\/$/, "");
+  const rawBase = (SITES_URL || "/spaces").replace(/\/$/, "");
+  const base = rawBase.startsWith("http") ? rawBase : `${window.location.origin}${rawBase.startsWith("/") ? "" : "/"}${rawBase}`;
   return `${base}/intake/${anchor}`;
 }
 
@@ -40,7 +42,7 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
   isAdmin,
 }: Props) {
   const { project } = useMember();
-  const projectMemberIds = project.getProjectMemberIds(projectId) || [];
+  const projectMemberIds = project.getProjectMemberIds(projectId, false) || [];
 
   const [settings, setSettings] = useState<TIntakeSettings | null>(null);
   const [forms, setForms] = useState<TIntakeForm[]>([]);
@@ -225,11 +227,13 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
               Permite que miembros e invitados creen solicitudes dentro de Plane.
             </div>
           </div>
-          <input
-            type="checkbox"
+          <Switch
+            size="sm"
             disabled={!isAdmin}
             checked={Boolean(settings.is_in_app_enabled)}
-            onChange={(e) => handleUpdateSettings({ is_in_app_enabled: e.target.checked })}
+            onCheckedChange={(checked) => handleUpdateSettings({ is_in_app_enabled: checked })}
+            // i18n-ignore: internal Spanish UI copy
+            aria-label="Habilitar Intake In-app"
           />
         </div>
 
@@ -244,11 +248,13 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                 Convierte automáticamente los correos entrantes en solicitudes en Triage.
               </div>
             </div>
-            <input
-              type="checkbox"
+            <Switch
+              size="sm"
               disabled={!isAdmin}
               checked={Boolean(settings.is_email_enabled)}
-              onChange={(e) => handleUpdateSettings({ is_email_enabled: e.target.checked })}
+              onCheckedChange={(checked) => handleUpdateSettings({ is_email_enabled: checked })}
+              // i18n-ignore: internal Spanish UI copy
+              aria-label="Habilitar Intake por correo electrónico"
             />
           </div>
           {settings.is_email_enabled && settings.intake_email && (
@@ -289,11 +295,13 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                 Comparte enlaces públicos para que clientes envíen solicitudes sin crear cuenta y sigan su estado.
               </div>
             </div>
-            <input
-              type="checkbox"
+            <Switch
+              size="sm"
               disabled={!isAdmin}
               checked={Boolean(settings.is_forms_enabled)}
-              onChange={(e) => handleUpdateSettings({ is_forms_enabled: e.target.checked })}
+              onCheckedChange={(checked) => handleUpdateSettings({ is_forms_enabled: checked })}
+              // i18n-ignore: internal Spanish UI copy
+              aria-label="Habilitar formularios públicos de Intake"
             />
           </div>
 
@@ -373,11 +381,11 @@ export const ProjectIntakeSettingsPanel = observer(function ProjectIntakeSetting
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
+                            <Switch
+                              size="sm"
                               disabled={!isAdmin}
                               checked={form.is_enabled}
-                              onChange={() => handleToggleCustomForm(form)}
+                              onCheckedChange={() => handleToggleCustomForm(form)}
                             />
                             {isAdmin && (
                               <>

@@ -14,6 +14,11 @@ const viteEnv = Object.keys(process.env)
     return a;
   }, {});
 
+const allowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? "")
+  .split(",")
+  .map((h) => h.trim())
+  .filter(Boolean);
+
 export default defineConfig(() => ({
   define: {
     "process.env": JSON.stringify(viteEnv),
@@ -33,6 +38,15 @@ export default defineConfig(() => ({
   },
   server: {
     host: "127.0.0.1",
+    ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
+    proxy: {
+      "/api": { target: "http://127.0.0.1:8000", changeOrigin: false },
+      "/auth": { target: "http://127.0.0.1:8000", changeOrigin: false },
+      "/static": { target: "http://127.0.0.1:8000", changeOrigin: false },
+      "/media": { target: "http://127.0.0.1:8000", changeOrigin: false },
+      "/spaces": { target: "http://127.0.0.1:3002", changeOrigin: false, ws: true },
+      "/god-mode": { target: "http://127.0.0.1:3001", changeOrigin: false, ws: true },
+    },
   },
   // No SSR-specific overrides needed; alias resolves to ESM build
 }));
